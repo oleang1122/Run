@@ -1,0 +1,96 @@
+<!DOCTYPE html><html lang="th"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>แผนซ้อมวิ่ง</title>
+<meta name="robots" content="noindex"><link rel="icon" href="icon.png"><link rel="apple-touch-icon" href="icon.png">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Thai:wght@400;600&family=Kanit:wght@500;600&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#191114);--ink:light-dark(#21151a,#f7ecee);--mute:light-dark(#6a5a60,#b9a7ad);--line:light-dark(#e3d9dc,#45343a);--soft:light-dark(#f6f0f1,#261b1f);--track:light-dark(#cf3f28,#8f2a1a);--sky:light-dark(#0f62b5,#7dbdff);--hot:light-dark(#b8321d,#ff8d78)}
+:root[data-who='1']{--track:light-dark(#7440ad,#56308a);--soft:light-dark(#f4f0f9,#221b2c)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 "IBM Plex Sans Thai","Noto Sans Thai",sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:Kanit,"IBM Plex Sans Thai",sans-serif;font-weight:600;line-height:1.25;margin:0}h2{font-size:30px}h3{font-size:19px}p{margin:0}
+.w{max-width:1100px;margin:auto;padding-inline:16px}[hidden]{display:none!important}
+button,input,select,textarea{font:inherit;color:inherit}
+input,select,textarea{width:100%;min-height:44px;padding:8px 11px;border:1px solid var(--mute);border-radius:8px;background:var(--bg)}
+button{min-height:44px;padding:8px 18px;border:1px solid var(--mute);border-radius:22px;background:var(--bg);cursor:pointer}
+button.go{background:var(--track);color:#fff;border-color:var(--track);font-weight:600}
+:focus-visible{outline:3px solid var(--sky);outline-offset:2px}.mute{color:var(--mute)}.sm{font-size:14px}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}section{padding-block:28px 48px;scroll-margin-top:200px}section>.w{display:grid;gap:22px}
+.warn{background:var(--soft);border:1px solid var(--hot);border-radius:10px;padding:12px 16px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style></head><body>
+<style>
+header{background:var(--track);color:#fff}header .w{padding-block:14px;display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}h1{font-size:24px}
+#who{display:flex;gap:4px;background:#0003;border-radius:22px;padding:3px}#who button{min-height:44px;border:0;background:none;color:#fff}#who [aria-pressed=true]{background:#fff;color:#21151a}
+nav{position:sticky;top:0;z-index:2;background:var(--bg);border-bottom:1px solid var(--line)}nav .w{display:flex;overflow-x:auto;gap:4px}
+nav a{flex:none;padding:12px 13px 9px;color:var(--mute);text-decoration:none;border-bottom:3px solid transparent}nav a[aria-current]{color:var(--ink);font-weight:600;border-color:var(--track)}
+</style>
+<header><div class="w"><h1>แผนซ้อมวิ่ง</h1><div id="who" role="group" aria-label="เลือกคนวิ่ง"></div></div></header>
+<nav><div class="w" id="nav"><a href="#today">วันนี้</a><a href="#plan">แผน</a><a href="#log">บันทึกผล</a><a href="#stats">ความก้าวหน้า</a><a href="#coach">วิเคราะห์</a><a href="#setup">ตั้งเป้าหมาย</a></div></nav>
+<main>
+<div class="w" id="ask" hidden><div class="warn" style="margin-top:16px"><h3>เชื่อมกับข้อมูลร่วม</h3><p>เครื่องนี้มีข้อมูลเดิมอยู่ <span id="asklist"></span></p><p>ถ้ารวม ข้อมูลจะเข้าไปอยู่ใต้ชื่อในตำแหน่งเดียวกัน (สีแดงรวมกับแดง ม่วงรวมกับม่วง) และอีกคนจะเห็นด้วย</p><div class="row" style="margin-top:10px"><button class="go" id="askmerge">รวมข้อมูลเครื่องนี้</button><button id="askdrop">ใช้ข้อมูลร่วมอย่างเดียว</button></div></div></div>
+<style>
+#today{padding-top:0}#today>.w{margin-top:24px}#field{background:var(--track);color:#fff;padding-block:4px 26px}
+#oval{position:relative;height:400px;max-width:900px;margin:auto}#oval svg{position:absolute;inset:0;width:100%;height:100%}
+#in{position:absolute;inset:62px;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;gap:5px;color:#21151a}
+#in b{font:600 34px/1.2 Kanit,sans-serif}#in p{max-width:32ch}#in button{background:#21151a;color:#fff;border:0;margin-top:6px}
+#remind{background:var(--track);color:#fff;border-radius:14px;padding:16px 20px;display:flex;flex-wrap:wrap;gap:12px 24px;align-items:center;justify-content:space-between}#remind button{background:#fff;color:#21151a;border:0}#rlater{background:none!important;color:#fff!important;border:1px solid #fff!important}
+.week{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:8px}.day{background:var(--soft);border-radius:10px;padding:10px;font-size:14px;min-height:112px;border:2px solid transparent}.day.now{border-color:var(--track)}.day b{display:block;font-size:16px}.day.done b::after{content:" ✓";color:var(--sky)}
+@media(max-width:700px){.week{grid-template-columns:1fr}.day{min-height:0;display:grid;grid-template-columns:86px 1fr auto;gap:8px;align-items:baseline}#in b{font-size:27px}#in p{font-size:14px;line-height:1.45}}
+</style>
+<section id="today"><div id="field"><div id="oval"><svg aria-hidden="true"></svg><div id="in"></div></div></div><div class="w">
+<p id="sample" class="warn">นี่คือแผนตัวอย่าง ไปที่ <a href="#setup">ตั้งเป้าหมาย</a> เพื่อใส่ข้อมูลของคุณ</p>
+<div id="remind" hidden><div><h3>ถึงเวลาดูผลวิเคราะห์</h3><p id="rwhy"></p></div><div class="row"><button data-go="coach">ดูผลวิเคราะห์</button><button id="rlater">เตือนพรุ่งนี้</button></div></div><p class="mute" id="rnext" hidden></p>
+<div class="warn row" id="signin" hidden><span style="flex:1 1 220px">เข้าสู่ระบบเพื่อให้ข้อมูลตรงกันทั้งสองเครื่อง</span><button id="login2">เข้าสู่ระบบด้วย Google</button></div>
+<div id="tips"></div><h2>สัปดาห์นี้</h2><div class="week" id="week"></div></div></section>
+<style>
+.paces{display:grid;grid-template-columns:repeat(auto-fit,minmax(135px,1fr));gap:14px}.paces b{display:block;font:600 24px/1.3 Kanit,sans-serif}
+#weeks h3{margin:22px 0 8px}details{border-top:1px solid var(--line)}summary{display:grid;grid-template-columns:104px 1fr 62px;gap:10px;align-items:center;min-height:52px;cursor:pointer}summary i{display:block;height:14px;border-radius:7px;background:var(--track)}details.cur summary{font-weight:600}details.cur summary i{background:var(--sky)}details li{margin-block:6px}details ul{margin:0;padding:0 0 14px 20px}
+</style>
+<section id="plan" hidden><div class="w"><h2 id="ptitle"></h2>
+<div><h3>เพซที่ใช้ซ้อม (นาที/กม.)</h3><p class="mute sm">คิดจากผลวิ่งล่าสุด ไม่ใช่เวลาเป้าหมาย เพื่อไม่ให้หนักเกินตัว</p></div><div class="paces" id="paces"></div><div id="weeks"></div>
+<div class="row"><button id="redo">คำนวณแผนใหม่จากสัปดาห์นี้</button><span class="mute sm">ใช้เมื่อขาดซ้อมหลายวัน หรือร่างกายเปลี่ยนไป</span></div></div></section>
+<style>
+form{display:grid;gap:18px}.g{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:16px}label,legend{font-weight:600}fieldset{border:0;margin:0;padding:0}.t{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}.t label{font-weight:400;font-size:14px;color:var(--mute)}
+.pick{display:flex;flex-wrap:wrap;gap:6px}.pick label{position:relative;font-weight:400}.pick input{position:absolute;opacity:0;width:100%;height:100%;margin:0;cursor:pointer}.pick span{display:block;padding:9px 14px;border:1px solid var(--mute);border-radius:22px}.pick input:checked+span{background:var(--ink);color:var(--bg)}.pick input:focus-visible+span{outline:3px solid var(--sky)}
+.more summary{display:flex;font-weight:600}.more .g{padding-block:6px 14px}.more{border-bottom:1px solid var(--line)}
+.err{color:var(--hot);font-weight:600}.run{display:grid;grid-template-columns:1fr auto;gap:4px 12px;padding-block:12px;border-top:1px solid var(--line);align-items:center}
+.chk{display:flex;gap:10px;align-items:flex-start;font-weight:400}.chk input{width:22px;min-height:22px;flex:none;margin:2px 0 0}
+</style>
+<section id="log" hidden><div class="w"><h2>บันทึกผลวิ่ง</h2>
+<form id="lf"><div class="g"><div><label for="ldate">วันที่</label><input id="ldate" type="date"></div><div><label for="lkm">ระยะ (กม.)</label><input id="lkm" inputmode="decimal" autocomplete="off"></div>
+<fieldset><legend>เวลา</legend><div class="t"><label>ชั่วโมง<input id="lh" inputmode="numeric"></label><label>นาที<input id="lm" inputmode="numeric"></label><label>วินาที<input id="ls" inputmode="numeric"></label></div></fieldset>
+<div><label for="lhr">ชีพจรเฉลี่ย (ไม่บังคับ)</label><input id="lhr" inputmode="numeric"></div></div>
+<fieldset><legend>รู้สึกอย่างไร</legend><div class="pick"><label><input type="radio" name="feel" id="f1" value="1"><span>สบาย</span></label><label><input type="radio" name="feel" id="f2" value="2" checked><span>พอดี</span></label><label><input type="radio" name="feel" id="f3" value="3"><span>หนัก</span></label><label><input type="radio" name="feel" id="f4" value="4"><span>วิ่งเต็มแรง (ใช้วัดความฟิต)</span></label></div></fieldset>
+<details class="more" id="more"><summary>ข้อมูลเพิ่มเติม (ไม่บังคับ มีแค่ไหนกรอกแค่นั้น)</summary><div class="g">
+<div><label for="lcad">รอบขาเฉลี่ย (ก้าว/นาที)</label><input id="lcad" inputmode="numeric" autocomplete="off"></div><div><label for="lmax">ชีพจรสูงสุด</label><input id="lmax" inputmode="numeric" autocomplete="off"></div><div><label for="lelev">ความชันสะสม (ม.)</label><input id="lelev" inputmode="numeric" autocomplete="off"></div>
+<div><label for="lwx">อากาศ</label><select id="lwx"><option value="">ไม่ระบุ</option><option value="1">เย็น</option><option value="2">ปกติ</option><option value="3">ร้อน</option></select></div><div><label for="lsurf">สถานที่</label><select id="lsurf"><option value="">ไม่ระบุ</option><option value="1">ถนนหรือสวน</option><option value="2">ลู่วิ่งไฟฟ้า</option><option value="3">ทางเทรล</option></select></div><div><label for="lpain">อาการเจ็บ</label><select id="lpain"><option value="">ไม่มี</option><option value="1">เจ็บเล็กน้อย</option><option value="2">เจ็บจนต้องหยุดหรือวิ่งผิดท่า</option></select></div></div>
+<label for="lsp">เพซรายกิโลเมตร</label><textarea id="lsp" rows="3" autocomplete="off" placeholder="6:20 6:15 6:30"></textarea><p class="mute sm" id="spmsg">เรียงจาก กม. แรก เว้นวรรคคั่น พิมพ์ 620 แทน 6:20 ได้</p></details>
+<div><label for="lnote">โน้ต (ไม่บังคับ)</label><input id="lnote" maxlength="200" placeholder="เช่น ร้อนมาก เจ็บเข่าเล็กน้อย"></div>
+<p class="err" id="lerr" role="alert"></p><div class="row"><button class="go" id="lsave">บันทึก</button><button type="button" id="lcancel" hidden>ยกเลิกการแก้ไข</button><span id="lmsg" role="status"></span><button type="button" id="undo" hidden>เลิกทำ</button></div></form>
+<div><h3>ประวัติ</h3><div id="runs"></div></div></div></section>
+<style>.fig{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:18px}.fig b{display:block;font:600 34px/1.2 Kanit,sans-serif}.ch{width:100%;height:230px;display:block}.ch text{font-size:13px;fill:var(--mute)}</style>
+<section id="stats" hidden><div class="w"><h2>ความก้าวหน้า</h2><div class="fig" id="fig"></div><div><h3>ระยะต่อสัปดาห์เทียบแผน</h3><p class="mute sm">แท่งสีฟ้าคือวิ่งจริง ขีดแดงคือแผน (กม.)</p><svg class="ch" id="c1" role="img" aria-label="ระยะวิ่งจริงเทียบแผนรายสัปดาห์"></svg></div>
+<div><h3>ระยะที่ได้ต่อหัวใจเต้น 1 ครั้ง (เมตร)</h3><p class="mute sm">ถ้าเส้นค่อยๆ สูงขึ้น แปลว่าวิ่งได้ไกลขึ้นด้วยแรงเท่าเดิม อากาศร้อนและทางชันทำให้ค่าลดลงได้</p><p id="c2no">ต้องมีผลวิ่งที่ใส่ชีพจรอย่างน้อย 3 ครั้ง</p><svg class="ch" id="c2" role="img" aria-label="แนวโน้มระยะต่อการเต้นของหัวใจ"></svg></div>
+<div><h3>รอบขาเฉลี่ย (ก้าว/นาที)</h3><p class="mute sm">เทียบกับตัวเองที่เพซใกล้กัน ไม่ต้องฝืนให้ถึงเลขใดเลขหนึ่ง</p><p id="c3no">ต้องมีผลวิ่งที่ใส่รอบขาอย่างน้อย 3 ครั้ง</p><svg class="ch" id="c3" role="img" aria-label="แนวโน้มรอบขา"></svg></div>
+<div><h3>ความยาวก้าวเฉลี่ย (เมตร)</h3><p class="mute sm">คำนวณจากระยะ เวลา และรอบขา</p><p id="c4no">ต้องมีผลวิ่งที่ใส่รอบขาอย่างน้อย 3 ครั้ง</p><svg class="ch" id="c4" role="img" aria-label="แนวโน้มความยาวก้าว"></svg></div></div></section>
+<style>.find{display:grid;grid-template-columns:150px 1fr;gap:4px 18px;padding-block:12px;border-top:1px solid var(--line)}.find b.warn2{color:var(--hot)}.find b.good{color:var(--sky)}#act{background:var(--track);color:#fff;border-radius:14px;padding:16px 20px;display:grid;gap:12px}#act button{background:#fff;color:#21151a;border:0}.opt>summary{display:flex;font-weight:600}.opt>div{display:grid;gap:14px;padding-bottom:16px}@media(max-width:600px){.find{grid-template-columns:1fr}}</style>
+<section id="coach" hidden><div class="w"><div><h2 id="ahead"></h2><p class="mute sm">วิเคราะห์จากกฎและค่าประมาณทั่วไป ไม่ใช่คำแนะนำทางการแพทย์ ถ้าเจ็บหน้าอก หน้ามืด หรือหายใจผิดปกติ ให้หยุดวิ่งและไปพบแพทย์</p></div>
+<div id="act" hidden><div><h3>ข้อเสนอปรับแผน</h3><p id="atext"></p></div><div class="row"><button id="apply">ปรับแผนตามนี้</button></div></div><div class="row"><button id="back" hidden>ย้อนกลับแผนเดิม</button><span id="imsg" role="status"></span></div>
+<div id="alist"></div><div class="row"><button class="go" id="seen">ดูแล้ว เตือนอีก 7 วัน</button><span class="mute sm" id="csent"></span></div>
+<details class="opt"><summary>ถาม AI เพิ่มเติม (ไม่บังคับ)</summary><div><p>คัดลอกสรุปไปวางใน AI ตัวใดก็ได้ สรุปมีเป้าหมาย อายุ ข้อมูลสุขภาพ ผลวิ่ง อาการเจ็บ และโน้ต</p><textarea id="sum" rows="8" readonly aria-label="ข้อความสรุป"></textarea><div class="row"><button id="copy">คัดลอกสรุป</button><span id="cmsg" role="status"></span></div><label for="imp">วางคำตอบที่มีบล็อก JSON เพื่อปรับแผน</label><textarea id="imp" rows="4"></textarea><div class="row"><button id="chk">ตรวจดูก่อน</button><button class="go" id="app" hidden>ใช้แผนนี้</button></div><p id="jmsg" role="status"></p></div></details></div></section>
+<section id="setup" hidden><div class="w"><h2>ตั้งเป้าหมาย</h2><form id="sf">
+<div class="g"><div><label for="sname">ชื่อที่แสดง</label><input id="sname" maxlength="16"></div><div><label for="sage">อายุ</label><input id="sage" inputmode="numeric"></div></div>
+<div class="g"><div><label for="sdist">ระยะเป้าหมาย</label><select id="sdist"><option value="0">5K</option><option value="1">10K</option><option value="2">ฮาล์ฟ 21.1K</option><option value="3">มาราธอน 42.2K</option></select></div>
+<fieldset><legend>เวลาที่อยากทำได้</legend><div class="t"><label>ชั่วโมง<input id="gh" inputmode="numeric"></label><label>นาที<input id="gm" inputmode="numeric"></label><label>วินาที<input id="gs" inputmode="numeric"></label></div></fieldset><div><label for="sbegin">วันเริ่มซ้อม</label><input id="sbegin" type="date"></div><div><label for="srace">วันแข่งหรือวันสิ้นสุด</label><input id="srace" type="date"></div></div>
+<fieldset><legend>วันที่ซ้อมได้ (2–6 วัน)</legend><div class="pick" id="sdays"><label><input type="checkbox" id="d0"><span>จ.</span></label><label><input type="checkbox" id="d1"><span>อ.</span></label><label><input type="checkbox" id="d2"><span>พ.</span></label><label><input type="checkbox" id="d3"><span>พฤ.</span></label><label><input type="checkbox" id="d4"><span>ศ.</span></label><label><input type="checkbox" id="d5"><span>ส.</span></label><label><input type="checkbox" id="d6"><span>อา.</span></label></div></fieldset>
+<div class="g"><div><label for="rkm">ผลวิ่งล่าสุดที่วิ่งเต็มที่: ระยะ (กม.)</label><input id="rkm" inputmode="decimal"></div><fieldset><legend>เวลาของผลนั้น</legend><div class="t"><label>ชั่วโมง<input id="rh" inputmode="numeric"></label><label>นาที<input id="rm" inputmode="numeric"></label><label>วินาที<input id="rs" inputmode="numeric"></label></div></fieldset><div><label for="svol">ตอนนี้วิ่งสัปดาห์ละกี่กม.</label><input id="svol" inputmode="decimal"></div></div>
+<label class="chk"><input type="checkbox" id="shurt"><span>ตอนนี้มีอาการบาดเจ็บ หรือเพิ่งหายเจ็บ</span></label><label class="chk"><input type="checkbox" id="sheart"><span>มีโรคหัวใจ ความดันสูง เบาหวาน หรือเคยเจ็บหน้าอก หน้ามืด หายใจผิดปกติตอนออกแรง</span></label>
+<p class="err" id="serr" role="alert"></p><div class="row"><button class="go">บันทึกและสร้างแผน</button><span class="mute sm">แผนเดิมจะถูกแทนที่ แต่ผลวิ่งยังอยู่</span></div></form>
+<div><h3>ให้สองเครื่องเห็นเหมือนกัน</h3><p id="where"></p></div><div class="row"><button class="go" id="login" hidden>เข้าสู่ระบบด้วย Google</button><button id="logout" hidden>ออกจากระบบ</button></div><h3>สำรองและย้ายเครื่อง</h3><div class="row"><button id="bcopy">คัดลอกข้อมูลสำรอง</button><span id="bmsg" role="status"></span></div><label for="bin">วางข้อมูลสำรองเพื่อนำเข้า</label><textarea id="bin" rows="3"></textarea><div class="row"><button id="bload">นำเข้า</button></div></div></section>
+</main>
+<script src="config.js"></script>
+<script src="engine.js"></script>
+<script src="analyze.js"></script>
+<script src="app.js"></script>
+<script type="module" src="cloud.js"></script>
+</body></html>
