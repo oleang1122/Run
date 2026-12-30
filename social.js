@@ -23,16 +23,20 @@ function loginError(e) {
     'unauthorized-domain': 'ยังไม่ได้เพิ่มเว็บนี้ใน Authorized domains ของ Firebase แจ้งผู้ดูแล',
     'network-request-failed': 'เชื่อมต่อ Google ไม่ได้ ตรวจอินเทอร์เน็ตหรือปิดตัวบล็อกโฆษณา แล้วลองใหม่',
     'web-storage-unsupported': 'เบราว์เซอร์ปิดการเก็บข้อมูลของเว็บ เปิดคุกกี้หรือออกจากโหมดส่วนตัวแล้วลองใหม่',
+    'google-access_denied': 'ยกเลิกการล็อกอิน กดใหม่เมื่อพร้อม',
+    'login-expired': 'การล็อกอินหมดอายุ กดใหม่อีกครั้ง',
+    'login-mismatch': 'ข้อมูลที่ Google ส่งกลับไม่ตรงกับคำขอ กดใหม่อีกครั้ง',
     'user-disabled': 'บัญชีนี้ถูกปิดใช้งาน ติดต่อผู้ดูแล'
-  }[c] || 'เข้าสู่ระบบไม่สำเร็จ ลองอีกครั้ง') + ` (รหัส: ${c || e?.name || 'unknown'})`;
+  }[c] || 'เข้าสู่ระบบไม่สำเร็จ ลองอีกครั้ง') + ` (รหัส: ${c || e?.name || 'unknown'}${!c && e?.message ? ' ' + String(e.message).slice(0, 120) : ''})`;
 }
 function gateOut(msg = '') {
   gate(`<h2>วางแผนซ้อมวิ่ง และดูความก้าวหน้าไปด้วยกัน</h2><p>ตั้งเป้าหมาย รับตารางซ้อมรายสัปดาห์ บันทึกผล แล้วสร้างกลุ่มไว้ดูของกันและกัน ข้อมูลของแต่ละคนแยกกัน คนอื่นเห็นเฉพาะเมื่ออยู่กลุ่มเดียวกัน</p>
-<div class="row"><button class="go" id="gin">เข้าสู่ระบบด้วย Google</button></div><p class="mute sm">ถ้าเปิดจากใน LINE ให้เปิดลิงก์ใน Safari หรือ Chrome</p><p class="err" role="alert">${esc(msg)}</p>`,
+<div class="row"><button class="go" id="gin">เข้าสู่ระบบด้วย Google</button>${msg && Cloud.canRedirect && !Cloud.noPopup ? '<button id="gin2">เข้าแบบไม่ใช้หน้าต่างเด้ง</button>' : ''}</div><p class="mute sm">ถ้าเปิดจากใน LINE ให้เปิดลิงก์ใน Safari หรือ Chrome</p><p class="err" role="alert">${esc(msg)}</p>`,
     { gin: () => {
       $('gin').disabled = true;
       Cloud.login().catch(e => { if (!who) gateOut(loginError(e)); }); // ถ้าล็อกอินสำเร็จไปแล้ว ไม่แสดงข้อผิดพลาดที่ตามมาทีหลัง
     } });
+  if ($('gin2')) $('gin2').onclick = () => Cloud.redirect().catch(e => gateOut(loginError(e)));
 }
 const consentHtml = `<label class="chk"><input type="checkbox" id="gc"><span>ฉันอ่าน <a href="privacy.html" target="_blank">นโยบายความเป็นส่วนตัว</a> แล้ว และยินยอมให้เก็บข้อมูลการวิ่งและข้อมูลสุขภาพที่ฉันกรอก เช่น อายุ ชีพจร และอาการเจ็บ เพื่อจัดแผนและวิเคราะห์ผล ถ้าอายุต่ำกว่า 20 ปี ผู้ปกครองรับทราบและยินยอมแล้ว</span></label><p class="err" id="gerr" role="alert"></p>`;
 function needConsent() { if ($('gc').checked) return true; $('gerr').textContent = 'ติ๊กยินยอมก่อนจึงจะใช้งานได้'; return false; }
@@ -270,7 +274,9 @@ A.onTab = h => { if (!who || $('shell').hidden) return; if (h === 'groups') { fi
 // ---------- ลบบัญชี ----------
 $('wipe').onclick = async () => {
   const w = $('wmsg'); if (!confirm('ลบเป้าหมาย แผน ผลวิ่ง กลุ่มที่คุณเป็นเจ้าของ และบัญชีนี้ทั้งหมด ย้อนกลับไม่ได้ ลบไหม')) return;
-  w.textContent = 'ยืนยันตัวตนอีกครั้งในหน้าต่างของ Google'; const id = who.uid; let u; try { u = (await Cloud.reauth())?.user; } catch { w.textContent = 'ยังไม่ได้ลบ เพราะยืนยันตัวตนไม่สำเร็จ'; return; }
+  const id = who.uid; let u;
+  if (Cloud.noPopup && !Cloud.fresh()) { w.textContent = 'ยังไม่ได้ลบ เพื่อยืนยันว่าเป็นคุณ ให้ออกจากระบบ เข้าใหม่ แล้วกดลบภายใน 4 นาที'; return; }
+  if (!Cloud.fresh()) w.textContent = 'ยืนยันตัวตนอีกครั้งในหน้าต่างของ Google'; try { if (!Cloud.fresh()) u = (await Cloud.reauth())?.user; } catch { w.textContent = 'ยังไม่ได้ลบ เพราะยืนยันตัวตนไม่สำเร็จ'; return; }
   if (u && u.uid !== id) { w.textContent = 'ยังไม่ได้ลบ เพราะเลือกคนละบัญชี'; return; }
   w.textContent = 'กำลังลบ อย่าปิดหน้านี้';
   try {
@@ -285,7 +291,7 @@ function start() {
   Cloud.watch(u => {
     const s = ++sess; offs.forEach(f => f()); offs = []; closeGroup(); clearTimeout(st); Object.assign(G, { list: [], sent: {} }); Object.assign(U, { wait: [], ok: [] }); openCards.clear();
     ['glist', 'uwait', 'uok'].forEach(i => { $(i).innerHTML = ''; }); ['gmsg', 'wmsg', 'umsg'].forEach(i => { $(i).textContent = ''; }); $('gb').hidden = $('ub').hidden = true;
-    if (who && who.uid !== u?.uid) A.close(false); A.admin = false; consent = 0; seen = null; shown = 0; who = u; u ? check(s) : gateOut();
+    if (who && who.uid !== u?.uid) A.close(false); A.admin = false; consent = 0; seen = null; shown = 0; who = u; const le = Cloud.takeError(); u ? check(s) : gateOut(le ? loginError(le) : '');
   });
 }
 window.Cloud === undefined ? addEventListener('cloud-ready', start, { once: true }) : start();
