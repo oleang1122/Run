@@ -1,5 +1,5 @@
 // ชั้นเชื่อม Firebase: ที่เหลือของเว็บเรียกผ่าน window.Cloud เท่านั้น
-const V = 'https://www.gstatic.com/firebasejs/13.4.0/';
+const V = 'https://www.gstatic.com/firebasejs/13.5.1/';
 const c = window.FIREBASE_CONFIG || {};
 try {
   if (!c.apiKey || !c.projectId) throw 0;

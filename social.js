@@ -13,10 +13,26 @@ function gate(html, on = {}) {
   for (const id in on) $(id).onclick = on[id];
 }
 const outBtn = '<button id="gout">ออกจากระบบ</button>';
+// บอกสาเหตุจริงพร้อมรหัส เพื่อให้แก้ได้ตรงจุด
+function loginError(e) {
+  const c = String(e?.code || '').replace('auth/', '');
+  return ({
+    'popup-blocked': 'เบราว์เซอร์บล็อกหน้าต่างล็อกอิน กดปุ่มอีกครั้ง ถ้ายังไม่ได้ ให้ปิดตัวบล็อกป๊อปอัปในการตั้งค่าเบราว์เซอร์',
+    'popup-closed-by-user': 'หน้าต่างล็อกอินปิดก่อนเสร็จ กดใหม่แล้วเลือกบัญชีจนหน้าต่างปิดเอง',
+    'cancelled-popup-request': 'มีหน้าต่างล็อกอินเปิดอยู่แล้ว ปิดแล้วลองใหม่',
+    'unauthorized-domain': 'ยังไม่ได้เพิ่มเว็บนี้ใน Authorized domains ของ Firebase แจ้งผู้ดูแล',
+    'network-request-failed': 'เชื่อมต่อ Google ไม่ได้ ตรวจอินเทอร์เน็ตหรือปิดตัวบล็อกโฆษณา แล้วลองใหม่',
+    'web-storage-unsupported': 'เบราว์เซอร์ปิดการเก็บข้อมูลของเว็บ เปิดคุกกี้หรือออกจากโหมดส่วนตัวแล้วลองใหม่',
+    'user-disabled': 'บัญชีนี้ถูกปิดใช้งาน ติดต่อผู้ดูแล'
+  }[c] || 'เข้าสู่ระบบไม่สำเร็จ ลองอีกครั้ง') + ` (รหัส: ${c || e?.name || 'unknown'})`;
+}
 function gateOut(msg = '') {
   gate(`<h2>วางแผนซ้อมวิ่ง และดูความก้าวหน้าไปด้วยกัน</h2><p>ตั้งเป้าหมาย รับตารางซ้อมรายสัปดาห์ บันทึกผล แล้วสร้างกลุ่มไว้ดูของกันและกัน ข้อมูลของแต่ละคนแยกกัน คนอื่นเห็นเฉพาะเมื่ออยู่กลุ่มเดียวกัน</p>
 <div class="row"><button class="go" id="gin">เข้าสู่ระบบด้วย Google</button></div><p class="mute sm">ถ้าเปิดจากใน LINE ให้เปิดลิงก์ใน Safari หรือ Chrome</p><p class="err" role="alert">${esc(msg)}</p>`,
-    { gin: () => Cloud.login().catch(() => gateOut('เข้าสู่ระบบไม่สำเร็จ ลองอีกครั้ง ถ้าหน้าต่างไม่เด้ง ให้อนุญาตป๊อปอัปของเว็บนี้')) });
+    { gin: () => {
+      $('gin').disabled = true;
+      Cloud.login().catch(e => { if (!who) gateOut(loginError(e)); }); // ถ้าล็อกอินสำเร็จไปแล้ว ไม่แสดงข้อผิดพลาดที่ตามมาทีหลัง
+    } });
 }
 const consentHtml = `<label class="chk"><input type="checkbox" id="gc"><span>ฉันอ่าน <a href="privacy.html" target="_blank">นโยบายความเป็นส่วนตัว</a> แล้ว และยินยอมให้เก็บข้อมูลการวิ่งและข้อมูลสุขภาพที่ฉันกรอก เช่น อายุ ชีพจร และอาการเจ็บ เพื่อจัดแผนและวิเคราะห์ผล ถ้าอายุต่ำกว่า 20 ปี ผู้ปกครองรับทราบและยินยอมแล้ว</span></label><p class="err" id="gerr" role="alert"></p>`;
 function needConsent() { if ($('gc').checked) return true; $('gerr').textContent = 'ติ๊กยินยอมก่อนจึงจะใช้งานได้'; return false; }
@@ -102,7 +118,7 @@ function where() {
 }
 async function logout() {
   if (who && $('gate').hidden && (busy || dirty()) && !confirm('มีข้อมูลที่ยังไม่ได้ส่งขึ้นระบบ ถ้าออกตอนนี้ข้อมูลส่วนนั้นจะหาย ออกเลยไหม')) return;
-  if (who) A.close(true); await Cloud.logout();
+  if (who) A.close(true); try { await Cloud.logout(); } catch { alert('ออกจากระบบไม่สำเร็จ ปิดแท็บอื่นของเว็บนี้แล้วลองอีกครั้ง'); location.reload(); }
 }
 $('logout').onclick = logout;
 
