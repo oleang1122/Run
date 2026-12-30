@@ -9,7 +9,7 @@ var Analyze = (function () {
     var t = d.today, R = d.runs, S = d.sessions, out = [], s = d.setup;
     var since = function (n) { return R.filter(function (r) { return r.date > d.add(t, -n) && r.date <= t; }); };
     var say = function (tone, title, text) { out.push({ tone: tone, title: title, text: text }); };
-    var hrMax = Math.max(Math.round(208 - 0.7 * s.age), Math.min(220, Math.max.apply(null, [0].concat(R.map(function (r) { return +r.max || 0; })))));
+    var Z = d.zones; // ขอบล่างโซน 1-5 และค่าสูงสุด หรือ null ถ้าไม่ควรใช้ตัวเลขจากสูตร
     var two = since(14), pain = two.filter(function (r) { return +r.pain; }), at2 = two.findIndex(function (r) { return +r.pain === 2; }), bad = at2 >= 0 && at2 < 2; // วิ่งแบบไม่เจ็บมาแล้ว 2 ครั้งถือว่าผ่าน
     var act = null, head;
 
@@ -30,8 +30,11 @@ var Analyze = (function () {
 
     // วันเบาหนักเกินไปหรือไม่
     var isEasy = function (r) { var x = S[r.date]; return !x || !(HARD[x.type] || x.type === 'goal'); };
-    var ez = two.filter(function (r) { return r.hr && r.feel !== 4 && isEasy(r); }), hot = ez.filter(function (r) { return r.hr > hrMax * 0.8; });
-    if (ez.length >= 2 && hot.length * 2 >= ez.length) say('warn', 'วันเบายังหนักไป', hot.length + ' จาก ' + ez.length + ' ครั้ง ชีพจรเฉลี่ยเกิน ' + Math.round(hrMax * 0.8) + ' ลองวิ่งช้าลงหรือเดินสลับ ให้พูดเป็นประโยคได้');
+    var ez = two.filter(function (r) { return Z && r.hr && r.feel !== 4 && isEasy(r); }), hot = ez.filter(function (r) { return r.hr >= Z[2] + 5; }); // เผื่อ 5 ครั้งจากอากาศและความคลาดเคลื่อน
+    if (ez.length >= 2 && hot.length * 2 >= ez.length) say('warn', 'วันเบายังหนักไป', hot.length + ' จาก ' + ez.length + ' ครั้ง ชีพจรเฉลี่ยสูงกว่าโซน 2 (' + Z[1] + '–' + (Z[2] - 1) + ') ลองวิ่งช้าลงหรือเดินสลับ ให้พูดเป็นประโยคได้');
+    else if (ez.length >= 2) say('good', 'คุมโซนวันเบา', (ez.length - hot.length) + ' จาก ' + ez.length + ' ครั้ง ชีพจรเฉลี่ยอยู่ในหรือใกล้โซน 2 ใน 14 วันล่าสุด');
+    var over = Z ? R.slice(0, 20).filter(function (r) { return +r.max > Z[5]; }) : [];
+    if (over.length >= 2) say('info', 'ค่าโซนอาจต่ำไป', 'บันทึกชีพจรสูงสุดเกิน ' + Z[5] + ' ที่ตั้งไว้ ' + over.length + ' ครั้ง ตรวจว่านาฬิกาวัดแม่นไหม ถ้าแม่นให้ปรับโซนในหน้าตั้งเป้าหมาย');
     var last4 = since(21).slice(0, 4), tired = last4.length >= 3 && last4.filter(function (r) { return r.feel === 3 && isEasy(r); }).length >= 3;
     if (tired) say('warn', 'ความล้าสะสม', 'รู้สึกหนักในวันเบาหลายครั้งติดกัน ตรวจการนอน อาหาร และความเครียดด้วย');
 

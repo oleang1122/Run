@@ -52,20 +52,47 @@ function sessions(u = cur()) {
   o[u.s.race] = { type: 'goal', km: E.DIST[u.s.dist] };
   return o;
 }
+// ---------- โซนหัวใจ ----------
+const ZN = ['', 'ฟื้นตัว', 'เบา', 'ปานกลาง', 'หนัก', 'หนักมาก'], ZF = ['', 'เดินหรือจ็อกช้ามาก', 'พูดคุยเป็นประโยคได้', 'พูดได้เป็นวลี', 'พูดได้ไม่กี่คำ', 'แทบพูดไม่ได้'];
+const ageMax = s => Math.round(208 - .7 * s.age);
+// ขอบล่างของโซน 1-5 และค่าสูงสุด รวม 6 ค่า คืน null ถ้าตั้งไว้ไม่สมเหตุผล
+function calcZones(h, s) {
+  const pct = [.5, .6, .7, .8, .9, 1], b = h?.mode === 'custom' ? (h.b || []).map(Number) : h?.mode === 'hrr' ? pct.map(p => Math.round(h.rest + p * (h.max - h.rest))) : pct.map(p => Math.round(p * (h?.mode === 'max' ? h.max : ageMax(s))));
+  return b.length === 6 && b.every((v, i) => Number.isFinite(v) && v >= 40 && v <= 230 && (!i || v > b[i - 1])) ? b : null;
+}
+// ถ้ามีโรคที่ต้องระวัง ไม่ให้ตัวเลขจากสูตร ใช้เฉพาะช่วงที่กำหนดเอง
+const zones = (s = cur().s) => s.heart && s.hz?.mode !== 'custom' ? null : calcZones(s.hz, s) || calcZones(null, s);
+const zoneOf = (hr, z) => { let n = 0; z.slice(0, 5).forEach((v, i) => { if (hr >= v) n = i + 1; }); return n; };
+function target(x, u = cur()) {
+  const r = { easy: [2, 2], long: [2, 2], strides: [2, 2], tempo: [4, 4], interval: [4, 5], race: [[4, 5], [4, 4], [3, 4], [3, 3]][u.plan.p.dist] }[x?.type]; if (!r) return null;
+  const z = u === cur() ? zones() : null, bpm = z ? `${z[r[0] - 1]}–${r[1] === 5 ? z[5] : z[r[1]] - 1}` : '';
+  return { r, bpm, label: r[0] === r[1] ? `โซน ${r[0]}` : `โซน ${r[0]}–${r[1]}`, full: (r[0] === r[1] ? `โซน ${r[0]}` : `โซน ${r[0]}–${r[1]}`) + (bpm ? ` (${bpm})` : '') };
+}
+const paceHint = (x, u = cur()) => { const P = E.paces(u.plan.p), c = clock; return { tempo: c(P.tempo), interval: c(P.interval), race: c(P.race) }[x.type] || `${c(P.easy[0])}–${c(P.easy[1])}`; };
 function detail(x, u = cur()) {
   if (x.text) return x.text;
-  const P = E.paces(u.plan.p), c = clock, ez = `${c(P.easy[0])}–${c(P.easy[1])}`;
-  const mid = (pace) => { const m = Math.max(1, Math.round(x.km * 0.5 * 2) / 2), w = Math.round((x.km - m) / 2 * 100) / 100; return `วอร์ม ${w} กม. → ${m} กม. เพซ ${c(pace)} → คูลดาวน์ ${w} กม.`; };
+  if (x.type === 'goal') return `เป้าหมาย ${clock(u.s.goal)} เพซ ${clock(u.s.goal / E.DIST[u.s.dist])}`;
+  if (x.type === 'rest') return 'พักให้ร่างกายฟื้น';
+  const P = E.paces(u.plan.p), T = target(x, u), near = ` เพซราว ${paceHint(x, u)}`, mins = p => Math.max(6, Math.round(x.km * .5 * p / 60));
   switch (x.type) {
-    case 'tempo': return mid(P.tempo);
-    case 'race': return mid(P.race);
-    case 'interval': { const r = u.plan.p.dist === 0 || x.km < 5 ? 400 : 800, n = Math.max(3, Math.min(8, Math.round(x.km * 450 / r))); return `วอร์มอัป → ${n} × ${r} ม. เพซ ${c(P.interval)} จ็อกพัก 90 วิ → คูลดาวน์`; }
-    case 'strides': return `เพซ ${ez} ปิดท้ายเร่ง 20 วิ 4–6 เที่ยว`;
-    case 'goal': return `เป้าหมาย ${c(u.s.goal)} เพซ ${c(u.s.goal / E.DIST[u.s.dist])}`;
-    case 'rest': return 'พักให้ร่างกายฟื้น';
-    default: return `เพซ ${ez} พูดคุยได้สบาย เดินสลับได้`;
+    case 'tempo': return `วอร์มอัปโซน 1–2 → ${mins(P.tempo)} นาที ${T.full} → คูลดาวน์โซน 1${near}`;
+    case 'race': return `วอร์มอัปโซน 1–2 → ${mins(P.race)} นาที ${T.full} → คูลดาวน์โซน 1${near}`;
+    case 'interval': { const m = u.plan.p.dist === 0 || x.km < 5 ? 2 : 3, n = Math.max(3, Math.min(8, Math.round(x.km * .45 * P.interval / (m * 60)))); return `วอร์มอัปโซน 1–2 → ${n} × ${m} นาที ${T.full} จ็อกพักโซน 1–2 ครั้งละ 2 นาที → คูลดาวน์โซน 1${near}`; }
+    case 'strides': return `${T.full} ปิดท้ายเร่ง 20 วิ 4–6 เที่ยวตามความรู้สึก${near}`;
+    default: return `${T.full} พูดคุยได้สบาย เกินโซนให้ช้าลงหรือเดิน${near}`;
   }
 }
+// การ์ดก่อนวิ่ง: โซนนำ เพซประกอบ
+function showPre(x) {
+  const T = x && target(x); $('pre').hidden = !T; if (!T) return; const hard = T.r[1] > 3, heart = cur().s.heart && !T.bpm;
+  $('pre').innerHTML = `<h2>ก่อนวิ่งวันนี้</h2><div class="kv"><div>โซนเป้าหมาย<b>${T.label}</b>${T.r[0] === T.r[1] ? ZN[T.r[0]] : ZN[T.r[0]] + 'ถึง' + ZN[T.r[1]]}</div><div>ชีพจร<b>${T.bpm || '–'}</b>${T.bpm ? 'ครั้ง/นาที' : 'ให้แพทย์กำหนด'}</div><div>เพซโดยประมาณ<b>${paceHint(x)}</b>ใช้ประกอบ</div></div><p>${esc(detail(x))}</p><p class="mute sm">${heart ? 'คุณตั้งไว้ว่ามีโรคหรืออาการที่ต้องระวัง จึงไม่แสดงตัวเลขจากสูตร ถามแพทย์เรื่องช่วงชีพจรที่ปลอดภัย แล้วใส่ในโซนหัวใจแบบกำหนดเอง' : hard ? 'ช่วงต้นของแต่ละเที่ยวชีพจรจะขึ้นช้า ให้คุมด้วยความรู้สึกก่อน อย่าเร่งเพื่อไล่ตัวเลข' : 'ถ้าชีพจรเกินโซน ให้ช้าลงหรือเดินจนกลับมา ถึงเพซจะช้ากว่าที่บอกก็ไม่เป็นไร วันร้อนชีพจรจะสูงกว่าปกติ'}</p>`;
+}
+// บอกว่าผลวิ่งอยู่โซนไหน ตัดสินเฉพาะวันเบา เพราะวันหนักค่าเฉลี่ยรวมช่วงวอร์มและพัก
+function runZone(r, S) {
+  const z = zones(); if (!z || !+r.hr) return ''; const n = zoneOf(+r.hr, z), x = S[r.date], easy = x && ['easy', 'long', 'strides'].includes(x.type) && r.feel !== 4;
+  return `ชีพจรเฉลี่ย${n ? 'อยู่โซน ' + n : 'ต่ำกว่าโซน 1'}` + (easy ? n > 2 ? ' สูงกว่าโซนเป้าหมาย ครั้งหน้าลองช้าลง' : ' ตรงตามแผนวันเบา' : '');
+}
+
 // คำนวณแผนใหม่กลางทาง: เริ่มวันนี้ หรือวันเริ่มเดิมถ้ายังไม่ถึง
 const later = u => u.plan.from > today() ? u.plan.from : today();
 const runs = (u = cur()) => Object.entries(u.runs).filter(e => !e[1].del).map(([id, r]) => ({ id, ...r })).sort((a, b) => b.date.localeCompare(a.date) || b.at - a.at);
@@ -166,7 +193,7 @@ $('mvback').onclick = () => $('back').onclick();
 let advice = null;
 function analyse(S) {
   const u = cur(), D = E.DIST[u.s.dist];
-  return Analyze({ today: today(), add, diff, clock, km: f1, setup: u.s, plan: u.plan, sessions: S, runs: runs(u).map(r => ({ ...r, sp: splits(r) })), raceTime: v => E.raceTime(v, D), vdot: E.vdot, levelOf: E.levelOf });
+  return Analyze({ today: today(), add, diff, clock, km: f1, setup: u.s, plan: u.plan, zones: zones(), sessions: S, runs: runs(u).map(r => ({ ...r, sp: splits(r) })), raceTime: v => E.raceTime(v, D), vdot: E.vdot, levelOf: E.levelOf });
 }
 function showAnalysis(S) {
   const a = analyse(S); advice = a.act; $('ahead').textContent = a.head; $('act').hidden = !a.act; $('atext').textContent = a.act ? a.act.text : '';
@@ -195,18 +222,19 @@ function render() {
   $('who').textContent = s.name;
   $('sample').hidden = u.at > 0;
   const wait = t < pl.from, x = wait ? null : S[t], left = diff(t, s.race);
-  $('in').innerHTML = `<p>${wait ? 'ยังไม่ถึงวันเริ่มซ้อม' : wi < pl.p.weeks ? `สัปดาห์ ${wi + 1} จาก ${pl.p.weeks}` : 'จบแผนแล้ว'}${left > 0 ? ` อีก ${left} วันถึงเป้าหมาย` : ''}</p><b>${wait ? 'เริ่ม ' + th(pl.from, { day: 'numeric', month: 'short', year: '2-digit' }) : x ? esc(TN[x.type]) + (x.km ? ' ' + f1(x.km) + ' กม.' : '') : 'วันพัก'}</b><p>${x ? esc(detail(x)) : wait ? 'เปลี่ยนวันเริ่มได้ที่หน้าตั้งเป้าหมาย' : 'พักหรือเดินเบาๆ ให้ร่างกายฟื้น'}</p>${done.has(t) ? '<p>บันทึกผลวันนี้แล้ว ✓</p>' : '<button data-go="log">บันทึกผลวันนี้</button>'}`;
-  const W = warnings(u); if (pl.note) W.push('หมายเหตุการปรับแผน: ' + pl.note);
+  $('in').innerHTML = `<p>${wait ? 'ยังไม่ถึงวันเริ่มซ้อม' : wi < pl.p.weeks ? `สัปดาห์ ${wi + 1} จาก ${pl.p.weeks}` : 'จบแผนแล้ว'}${left > 0 ? ` อีก ${left} วันถึงเป้าหมาย` : ''}</p><b>${wait ? 'เริ่ม ' + th(pl.from, { day: 'numeric', month: 'short', year: '2-digit' }) : x ? esc(TN[x.type]) + (x.km ? ' ' + f1(x.km) + ' กม.' : '') : 'วันพัก'}</b><p>${x ? esc(target(x)?.full || detail(x)) : wait ? 'เปลี่ยนวันเริ่มได้ที่หน้าตั้งเป้าหมาย' : 'พักหรือเดินเบาๆ ให้ร่างกายฟื้น'}</p>${done.has(t) ? '<p>บันทึกผลวันนี้แล้ว ✓</p>' : '<button data-go="log">บันทึกผลวันนี้</button>'}`;
+  showPre(x); const W = warnings(u); if (pl.note) W.push('หมายเหตุการปรับแผน: ' + pl.note);
   $('tips').innerHTML = W.map(m => `<p class="warn" style="margin-bottom:10px">${esc(m)}</p>`).join(''); $('tips').hidden = !W.length;
-  $('week').innerHTML = WD.map((n, d) => { const k = add(mon(t), d), y = S[k]; return `<div class="day${k === t ? ' now' : ''}${done.has(k) ? ' done' : ''}"><span>${n} ${th(k)}</span><b>${y ? esc(TN[y.type]) : 'พัก'}</b><span>${y && y.km ? f1(y.km) + ' กม.' : ''}</span></div>`; }).join('');
+  $('week').innerHTML = WD.map((n, d) => { const k = add(mon(t), d), y = S[k]; return `<div class="day${k === t ? ' now' : ''}${done.has(k) ? ' done' : ''}"><span>${n} ${th(k)}</span><b>${y ? esc(TN[y.type]) : 'พัก'}</b><span>${y && y.km ? f1(y.km) + ' กม.' : ''}${y && target(y) ? ' ' + target(y).label : ''}</span></div>`; }).join('');
   $('ptitle').textContent = `${DN[s.dist]} ใน ${clock(s.goal)} วันที่ ${th(s.race, { day: 'numeric', month: 'long', year: 'numeric' })}`;
-  const P = E.paces(pl.p), mx = Math.round(208 - .7 * s.age);
-  $('paces').innerHTML = [['วิ่งเบาและวิ่งยาว', clock(P.easy[0]) + '–' + clock(P.easy[1])], ['เพซแข่งตามความฟิตตอนนี้', clock(P.race)], ['เทมโป', clock(P.tempo)], ['อินเทอร์วัล', clock(P.interval)], ['ชีพจรวันวิ่งเบา (ประมาณ)', 'ไม่เกิน ' + Math.round(mx * .75)]].map(a => `<div>${a[0]}<b>${a[1]}</b></div>`).join('');
+  const P = E.paces(pl.p), Z = zones();
+  $('zones').innerHTML = Z ? [1, 2, 3, 4, 5].map(n => `<div class="zr"><b>โซน ${n}</b><i style="width:${30 + n * 14}%;opacity:${.25 + n * .15}"></i><span><b>${Z[n - 1]}–${n === 5 ? Z[5] : Z[n] - 1}</b> ${ZN[n]} ${ZF[n]}</span></div>`).join('') : '<p class="warn">คุณตั้งไว้ว่ามีโรคหรืออาการที่ต้องระวังตอนออกแรง จึงไม่คำนวณตัวเลขจากสูตรให้ ถามแพทย์เรื่องช่วงชีพจรที่ปลอดภัย แล้วใส่เป็นแบบกำหนดเอง</p>';
+  $('paces').innerHTML = [['วิ่งเบาและวิ่งยาว', clock(P.easy[0]) + '–' + clock(P.easy[1])], ['เพซแข่งตามความฟิตตอนนี้', clock(P.race)], ['เทมโป', clock(P.tempo)], ['อินเทอร์วัล', clock(P.interval)]].map(a => `<div>${a[0]}<b>${a[1]}</b></div>`).join('');
   const wk = weekly(S), top = Math.max(...wk.map(a => a.plan), 1);
   const bw = E.baseWeeks(pl.p);
   $('weeks').innerHTML = wk.map((a, i) => `${bw && !i ? '<h3>ช่วงสร้างพื้นฐาน</h3>' : bw && i === bw ? '<h3>ช่วงเตรียมแข่ง</h3>' : ''}<details class="${i === wi ? 'cur' : ''}"${i === wi ? ' open' : ''}><summary><span>${i + 1}. ${th(a.k)}</span><i style="width:${a.plan / top * 100}%"></i><span>${f1(a.plan)} กม.</span></summary><ul>${WD.map((n, d) => [n, S[add(a.k, d)], add(a.k, d)]).filter(z => z[1]).map(z => `<li><b>${z[0]} ${esc(TN[z[1].type])}${z[1].km ? ' ' + f1(z[1].km) + ' กม.' : ''}</b><br>${esc(detail(z[1]))}${pl.over[z[2]] ? ` <span class="mute">(${pl.over[z[2]].mv ? 'สลับวัน' : 'ปรับแล้ว'})</span>` : ''}</li>`).join('')}</ul>${movable(S, a.k).free.length > 1 && movable(S, a.k).items.length ? `<button data-mv="${a.k}" style="margin-bottom:14px">จัดวันสัปดาห์นี้</button>` : ''}</details>`).join('');
   $('mvnow').hidden = !(movable(S, mon(t)).free.length > 1 && movable(S, mon(t)).items.length); if (mv && (mv.w !== st.who || mv.at !== u.at)) closeMove();
-  $('runs').innerHTML = R.length ? R.map(r => `<div class="run"><div><b>${th(r.date, { weekday: 'short', day: 'numeric', month: 'short' })} ${f1(r.km * 10) / 10} กม. ใน ${clock(r.sec)}</b><br><span class="mute">เพซ ${clock(r.sec / r.km)}${r.hr ? ' ชีพจร ' + (+r.hr) : ''} ${FEEL[r.feel] || ''} ${esc(r.note || '')}${extra(r).map(z => '<br>' + esc(z)).join('')}</span></div><div class="row"><button data-ed="${esc(r.id)}">แก้ไข</button><button data-del="${esc(r.id)}">ลบ</button></div></div>`).join('') : '<p class="mute">ยังไม่มีผลวิ่ง บันทึกครั้งแรกด้านบนได้เลย</p>';
+  $('runs').innerHTML = R.length ? R.map(r => `<div class="run"><div><b>${th(r.date, { weekday: 'short', day: 'numeric', month: 'short' })} ${f1(r.km * 10) / 10} กม. ใน ${clock(r.sec)}</b><br><span class="mute">เพซ ${clock(r.sec / r.km)}${r.hr ? ' ชีพจร ' + (+r.hr) : ''} ${FEEL[r.feel] || ''} ${esc(r.note || '')}${[runZone(r, S), ...extra(r)].filter(Boolean).map(z => '<br>' + esc(z)).join('')}</span></div><div class="row"><button data-ed="${esc(r.id)}">แก้ไข</button><button data-del="${esc(r.id)}">ลบ</button></div></div>`).join('') : '<p class="mute">ยังไม่มีผลวิ่ง บันทึกครั้งแรกด้านบนได้เลย</p>';
   const plan = Object.keys(S).filter(k => k <= t && S[k].km && k >= pl.from && (k < t || done.has(k))), hit = plan.filter(k => done.has(k)).length;
   const best = R.filter(r => r.feel === 4 && r.km >= 1.5).sort((a, b) => b.date.localeCompare(a.date))[0], vd = best ? E.vdot(best.km, best.sec) : E.vdot(s.rkm, s.rsec), est = E.raceTime(vd, E.DIST[s.dist]);
   $('fig').innerHTML = [[clock(est), `เวลาที่คาดว่าทำได้ตอนนี้ใน ${DN[s.dist]} จาก${best ? 'ผลวิ่งเต็มแรงล่าสุด' : 'ผลที่กรอกตอนตั้งค่า'}`], [est <= s.goal ? 'ถึงแล้ว' : clock(est - s.goal), 'เหลืออีกถึงเวลาเป้าหมาย'], [plan.length ? hit + ' / ' + plan.length : '–', 'วันที่ซ้อมตามแผน'], [f1(R.reduce((a, r) => a + r.km, 0)), 'กม. ที่บันทึกทั้งหมด']].map(a => `<div><b>${a[0]}</b>${a[1]}</div>`).join('');
@@ -234,7 +262,7 @@ function summary(S, R, W) {
 ผลตั้งต้น: ${s.rkm} กม. ใน ${clock(s.rsec)} | ตอนเริ่มวิ่งสัปดาห์ละ ${s.vol} กม.
 วันซ้อม: ${E.bits(s.mask).map(i => WD[i]).join(' ')}
 แผน: เริ่ม ${u.plan.from} รวม ${p.weeks} สัปดาห์ (สร้างพื้นฐาน ${E.baseWeeks(p)} สัปดาห์แรก) ระดับเพซ ${p.level} (0-16) ระดับระยะ ${p.vol} (0-4 = ${E.VOL.join('/')} กม.ต่อสัปดาห์)
-เพซ: เบา ${clock(P.easy[0])}-${clock(P.easy[1])} เทมโป ${clock(P.tempo)} อินเทอร์วัล ${clock(P.interval)}
+${zones() ? 'โซนหัวใจ (ขอบล่างโซน 1-5, สูงสุด): ' + zones().join('/') + ' ใช้โซนเป็นหลัก เพซเป็นค่าประกอบ\n' : ''}เพซ: เบา ${clock(P.easy[0])}-${clock(P.easy[1])} เทมโป ${clock(P.tempo)} อินเทอร์วัล ${clock(P.interval)}
 ${W.length ? 'คำเตือนในเว็บ: ' + W.join(' / ') + '\n' : ''}
 ระยะรายสัปดาห์ (จริง/แผน): ${weekly(S).filter(a => a.k <= t).map(a => f1(a.real) + '/' + f1(a.plan)).join(', ') || '-'}
 
@@ -251,12 +279,12 @@ paceAdjust คือ -2 ถึง 2 (บวกคือเร็วขึ้น)
 
 const hms = a => num($(a + 'h').value) * 3600 + num($(a + 'm').value) * 60 + num($(a + 's').value);
 const setHms = (a, s) => { $(a + 'h').value = Math.floor(s / 3600) || ''; $(a + 'm').value = Math.floor(s / 60) % 60; $(a + 's').value = p2(s % 60); };
-function fillSetup() { const s = cur().s; $('scolor').value = s.color || 0; $('sname').value = s.name; $('sage').value = s.age; $('sdist').value = s.dist; setHms('g', s.goal); $('sbegin').value = s.begin || cur().plan.from; $('srace').value = s.race; for (let i = 0; i < 7; i++) $('d' + i).checked = !!(s.mask >> i & 1); $('rkm').value = s.rkm; setHms('r', s.rsec); $('svol').value = s.vol; $('shurt').checked = s.hurt; $('sheart').checked = s.heart; $('serr').textContent = ''; }
+function fillSetup() { const s = cur().s; $('scolor').value = s.color || 0; $('sname').value = s.name; $('sage').value = s.age; $('sdist').value = s.dist; setHms('g', s.goal); $('sbegin').value = s.begin || cur().plan.from; $('srace').value = s.race; for (let i = 0; i < 7; i++) $('d' + i).checked = !!(s.mask >> i & 1); $('rkm').value = s.rkm; setHms('r', s.rsec); $('svol').value = s.vol; $('shurt').checked = s.hurt; $('sheart').checked = s.heart; $('serr').textContent = ''; fillZones(); }
 const spHint = $('spmsg').textContent;
 $('lsp').oninput = () => { const v = $('lsp').value.trim(), s = parseSplits(v); $('spmsg').textContent = !v ? spHint : !s ? 'ยังอ่านบางค่าไม่ได้ ใช้รูปแบบ 6:20 หรือ 620' : `อ่านได้ ${s.length} กม. ${halves(s)}`; };
 function resetLog() { edit = null; $('lf').reset(); $('spmsg').textContent = spHint; $('ldate').value = today(); $('lsave').textContent = 'บันทึก'; $('lcancel').hidden = true; $('lerr').textContent = ''; }
 $('sf').onsubmit = e => {
-  e.preventDefault(); const n = { name: $('sname').value.trim() || cur().s.name, color: +$('scolor').value, age: Math.round(num($('sage').value)), dist: +$('sdist').value, goal: hms('g'), begin: $('sbegin').value, race: $('srace').value, mask: 0, rkm: num($('rkm').value), rsec: hms('r'), vol: num($('svol').value), hurt: $('shurt').checked, heart: $('sheart').checked };
+  e.preventDefault(); const n = { name: $('sname').value.trim() || cur().s.name, hz: cur().s.hz || { mode: 'age' }, color: +$('scolor').value, age: Math.round(num($('sage').value)), dist: +$('sdist').value, goal: hms('g'), begin: $('sbegin').value, race: $('srace').value, mask: 0, rkm: num($('rkm').value), rsec: hms('r'), vol: num($('svol').value), hurt: $('shurt').checked, heart: $('sheart').checked };
   for (let i = 0; i < 7; i++) if ($('d' + i).checked) n.mask |= 1 << i;
   const c = E.bits(n.mask).length, pg = n.goal / E.DIST[n.dist], pr = n.rsec / (n.rkm || 1);
   const er = n.age < 13 || n.age > 90 ? 'อายุต้องอยู่ระหว่าง 13–90 ปี' : pg < 150 || pg > 900 ? 'ตรวจเวลาเป้าหมายอีกครั้ง เพซที่ได้ไม่สมจริง' : !okDate(n.begin) ? 'เลือกวันเริ่มซ้อม' : !okDate(n.race) || n.race <= today() ? 'วันแข่งต้องเป็นวันหลังจากวันนี้' : diff(n.begin, n.race) < 7 ? 'วันแข่งต้องห่างจากวันเริ่มซ้อมอย่างน้อย 7 วัน' : diff(n.begin, n.race) > 728 ? 'วันแข่งต้องห่างจากวันเริ่มซ้อมไม่เกิน 2 ปี' : c < 2 || c > 6 ? 'เลือกวันซ้อม 2–6 วัน เพื่อให้มีวันพัก' : n.rkm < 1 || n.rkm > 50 ? 'ผลวิ่งล่าสุดต้องมีระยะ 1–50 กม.' : pr < 150 || pr > 900 ? 'ตรวจเวลาของผลวิ่งล่าสุดอีกครั้ง เพซที่ได้ไม่สมจริง' : '';
@@ -274,6 +302,24 @@ $('lf').onsubmit = e => {
   cur().runs[id] = { date, km, sec: Math.round(sec), hr, feel, note: $('lnote').value.trim(), cad, max, elev, wx: +$('lwx').value, surf: +$('lsurf').value, pain: +$('lpain').value, sp, at: Date.now() }; store(); resetLog(); $('undo').hidden = true;
   $('lmsg').textContent = feel === 4 ? 'บันทึกแล้ว ถ้าอยากให้เพซซ้อมตามผลนี้ กดคำนวณแผนใหม่ในหน้าแผน' : 'บันทึกแล้ว'; render();
 };
+// ตั้งค่าโซน แยกจากฟอร์มเป้าหมาย เพื่อไม่ให้แผนถูกสร้างใหม่
+function fillZones() {
+  const s = cur().s, h = s.hz || { mode: 'age' }, z = calcZones(h, s) || calcZones(null, s); $('hzmode').value = h.mode || 'age';
+  $('hzmax').value = h.max || z[5]; $('hzrest').value = h.rest || ''; z.slice(0, 5).forEach((v, i) => { $('hz' + (i + 1)).value = v; }); $('hzerr').textContent = $('hzok').textContent = ''; zoneForm();
+}
+const readZones = () => { const m = $('hzmode').value, max = Math.round(num($('hzmax').value)), rest = Math.round(num($('hzrest').value)); return m === 'age' ? { mode: m } : m === 'max' ? { mode: m, max } : m === 'hrr' ? { mode: m, max, rest } : { mode: m, max, b: [1, 2, 3, 4, 5].map(i => Math.round(num($('hz' + i).value))).concat(max) }; };
+function zoneProblem(h) {
+  if (h.mode === 'age') return ''; if (h.max < 120 || h.max > 230) return 'ชีพจรสูงสุดควรอยู่ระหว่าง 120–230';
+  if (h.mode === 'hrr' && (h.rest < 30 || h.rest > 110 || h.max - h.rest < 40)) return 'ชีพจรขณะพักควรอยู่ระหว่าง 30–110 และต่ำกว่าค่าสูงสุดพอสมควร';
+  return calcZones(h, cur().s) ? '' : 'แต่ละโซนต้องเริ่มสูงกว่าโซนก่อนหน้า และโซน 5 ต้องต่ำกว่าชีพจรสูงสุด';
+}
+function zoneForm() {
+  const h = readZones(), m = h.mode, e = zoneProblem(h), z = !e && calcZones(h, cur().s); $('hzmaxw').hidden = m === 'age'; $('hzrestw').hidden = m !== 'hrr'; $('hzcustom').hidden = m !== 'custom';
+  $('hzhelp').textContent = { age: `ชีพจรสูงสุดโดยประมาณ ${ageMax(cur().s)} จากอายุ ${cur().s.age} ปี คลาดเคลื่อนได้มาก ถ้ารู้ค่าจริงให้เลือกแบบอื่น`, max: 'คิดเป็นเปอร์เซ็นต์ของชีพจรสูงสุดที่คุณวัดได้', hrr: 'คิดจากส่วนต่างระหว่างชีพจรสูงสุดกับชีพจรขณะพัก ใช้ค่าพักตอนเพิ่งตื่นนอน', custom: 'คัดลอกตัวเลขเริ่มต้นของแต่ละโซนจากนาฬิกา หรือใช้ช่วงที่แพทย์กำหนด' }[m];
+  $('hzshow').textContent = z ? [1, 2, 3, 4, 5].map(n => `โซน ${n}: ${z[n - 1]}–${n === 5 ? z[5] : z[n] - 1}`).join('  •  ') : ''; $('hzheart').hidden = !(cur().s.heart && m !== 'custom');
+}
+$('hzf').oninput = e => { if (e.target.id === 'hzmode') { const z = zones() || calcZones(null, cur().s); $('hzmax').value = z[5]; z.slice(0, 5).forEach((v, i) => { $('hz' + (i + 1)).value = v; }); } $('hzerr').textContent = $('hzok').textContent = ''; zoneForm(); };
+$('hzf').onsubmit = e => { e.preventDefault(); const h = readZones(), er = zoneProblem(h); $('hzerr').textContent = er; if (er) return; const u = cur(); u.s = { ...u.s, hz: h }; u.at = Date.now(); store(); render(); fillZones(); $('hzok').textContent = 'บันทึกแล้ว แผนใช้โซนชุดนี้ทันที'; };
 $('lcancel').onclick = resetLog;
 $('undo').onclick = () => { if (undoRun) { st.u[undoRun.w].runs[undoRun.id] = { ...undoRun.r, at: Date.now() }; store(); render(); } $('undo').hidden = true; $('lmsg').textContent = ''; };
 function redo() {
