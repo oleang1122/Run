@@ -3,7 +3,9 @@
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Thai:wght@400;600&family=Kanit:wght@500;600&display=swap">
 <style>
 :root{color-scheme:light dark;--bg:light-dark(#fff,#191114);--ink:light-dark(#21151a,#f7ecee);--mute:light-dark(#6a5a60,#b9a7ad);--line:light-dark(#e3d9dc,#45343a);--soft:light-dark(#f6f0f1,#261b1f);--track:light-dark(#cf3f28,#8f2a1a);--sky:light-dark(#0f62b5,#7dbdff);--hot:light-dark(#b8321d,#ff8d78)}
-:root[data-who='1']{--track:light-dark(#7440ad,#56308a);--soft:light-dark(#f4f0f9,#221b2c)}
+:root[data-color='1']{--track:light-dark(#7440ad,#56308a);--soft:light-dark(#f4f0f9,#221b2c)}
+:root[data-color='2']{--track:light-dark(#1b5e9e,#174a7c);--soft:light-dark(#eef4fa,#17212b);--sky:light-dark(#b8321d,#ff9b88)}
+:root[data-color='3']{--track:light-dark(#1f7048,#1a5638);--soft:light-dark(#eef6f1,#18231d)}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 "IBM Plex Sans Thai","Noto Sans Thai",sans-serif;overflow-x:clip}
@@ -20,14 +22,14 @@ button.go{background:var(--track);color:#fff;border-color:var(--track);font-weig
 </style></head><body>
 <style>
 header{background:var(--track);color:#fff}header .w{padding-block:14px;display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}h1{font-size:24px}
-#who{display:flex;gap:4px;background:#0003;border-radius:22px;padding:3px}#who button{min-height:44px;border:0;background:none;color:#fff}#who [aria-pressed=true]{background:#fff;color:#21151a}
+#who{background:#0003;border-radius:22px;padding:6px 16px}#gate{min-height:70vh;display:grid;align-content:center;gap:16px;max-width:560px;margin:auto;padding:32px 16px}.badge{display:inline-block;background:var(--track);color:#fff;border-radius:11px;padding:0 8px;font-size:13px;margin-left:5px}footer{border-top:1px solid var(--line);padding-block:18px;font-size:14px}a{color:var(--sky)}
 nav{position:sticky;top:0;z-index:2;background:var(--bg);border-bottom:1px solid var(--line)}nav .w{display:flex;overflow-x:auto;gap:4px}
 nav a{flex:none;padding:12px 13px 9px;color:var(--mute);text-decoration:none;border-bottom:3px solid transparent}nav a[aria-current]{color:var(--ink);font-weight:600;border-color:var(--track)}
 </style>
-<header><div class="w"><h1>แผนซ้อมวิ่ง</h1><div id="who" role="group" aria-label="เลือกคนวิ่ง"></div></div></header>
-<nav><div class="w" id="nav"><a href="#today">วันนี้</a><a href="#plan">แผน</a><a href="#log">บันทึกผล</a><a href="#stats">ความก้าวหน้า</a><a href="#coach">วิเคราะห์</a><a href="#setup">ตั้งเป้าหมาย</a></div></nav>
-<main>
-<div class="w" id="ask" hidden><div class="warn" style="margin-top:16px"><h3>เชื่อมกับข้อมูลร่วม</h3><p>เครื่องนี้มีข้อมูลเดิมอยู่ <span id="asklist"></span></p><p>ถ้ารวม ข้อมูลจะเข้าไปอยู่ใต้ชื่อในตำแหน่งเดียวกัน (สีแดงรวมกับแดง ม่วงรวมกับม่วง) และอีกคนจะเห็นด้วย</p><div class="row" style="margin-top:10px"><button class="go" id="askmerge">รวมข้อมูลเครื่องนี้</button><button id="askdrop">ใช้ข้อมูลร่วมอย่างเดียว</button></div></div></div>
+<header><div class="w"><h1>แผนซ้อมวิ่ง</h1><span id="who" hidden></span></div></header>
+<div id="gate" aria-live="polite"><p>กำลังเปิด…</p></div>
+<nav id="bar" hidden><div class="w" id="nav"><a href="#today">วันนี้</a><a href="#plan">แผน</a><a href="#log">บันทึกผล</a><a href="#stats">ความก้าวหน้า</a><a href="#coach">วิเคราะห์</a><a href="#groups">กลุ่ม<span class="badge" id="gb" hidden></span></a><a href="#setup">ตั้งเป้าหมาย</a><a href="#users" id="utab" hidden>ผู้ใช้<span class="badge" id="ub" hidden></span></a></div></nav>
+<main id="shell" hidden>
 <style>
 #today{padding-top:0}#today>.w{margin-top:24px}#field{background:var(--track);color:#fff;padding-block:4px 26px}
 #oval{position:relative;height:400px;max-width:900px;margin:auto}#oval svg{position:absolute;inset:0;width:100%;height:100%}
@@ -40,14 +42,15 @@ nav a{flex:none;padding:12px 13px 9px;color:var(--mute);text-decoration:none;bor
 <section id="today"><div id="field"><div id="oval"><svg aria-hidden="true"></svg><div id="in"></div></div></div><div class="w">
 <p id="sample" class="warn">นี่คือแผนตัวอย่าง ไปที่ <a href="#setup">ตั้งเป้าหมาย</a> เพื่อใส่ข้อมูลของคุณ</p>
 <div id="remind" hidden><div><h3>ถึงเวลาดูผลวิเคราะห์</h3><p id="rwhy"></p></div><div class="row"><button data-go="coach">ดูผลวิเคราะห์</button><button id="rlater">เตือนพรุ่งนี้</button></div></div><p class="mute" id="rnext" hidden></p>
-<div class="warn row" id="signin" hidden><span style="flex:1 1 220px">เข้าสู่ระบบเพื่อให้ข้อมูลตรงกันทั้งสองเครื่อง</span><button id="login2">เข้าสู่ระบบด้วย Google</button></div>
-<div id="tips"></div><h2>สัปดาห์นี้</h2><div class="week" id="week"></div></div></section>
+<div id="tips"></div><div class="row" style="justify-content:space-between"><h2>สัปดาห์นี้</h2><button id="mvnow" hidden>จัดวันสัปดาห์นี้</button></div><div class="week" id="week"></div></div></section>
 <style>
 .paces{display:grid;grid-template-columns:repeat(auto-fit,minmax(135px,1fr));gap:14px}.paces b{display:block;font:600 24px/1.3 Kanit,sans-serif}
-#weeks h3{margin:22px 0 8px}details{border-top:1px solid var(--line)}summary{display:grid;grid-template-columns:104px 1fr 62px;gap:10px;align-items:center;min-height:52px;cursor:pointer}summary i{display:block;height:14px;border-radius:7px;background:var(--track)}details.cur summary{font-weight:600}details.cur summary i{background:var(--sky)}details li{margin-block:6px}details ul{margin:0;padding:0 0 14px 20px}
+#mv{border:2px solid var(--track);border-radius:14px;padding:16px;display:grid;gap:12px;scroll-margin-top:70px}.mvr{display:grid;grid-template-columns:1fr 150px;gap:10px;align-items:center;padding-block:5px}button:disabled{opacity:.45;cursor:default}#weeks h3{margin:22px 0 8px}details{border-top:1px solid var(--line)}summary{display:grid;grid-template-columns:104px 1fr 62px;gap:10px;align-items:center;min-height:52px;cursor:pointer}summary i{display:block;height:14px;border-radius:7px;background:var(--track)}details.cur summary{font-weight:600}details.cur summary i{background:var(--sky)}details li{margin-block:6px}details ul{margin:0;padding:0 0 14px 20px}
 </style>
 <section id="plan" hidden><div class="w"><h2 id="ptitle"></h2>
-<div><h3>เพซที่ใช้ซ้อม (นาที/กม.)</h3><p class="mute sm">คิดจากผลวิ่งล่าสุด ไม่ใช่เวลาเป้าหมาย เพื่อไม่ให้หนักเกินตัว</p></div><div class="paces" id="paces"></div><div id="weeks"></div>
+<div><h3>เพซที่ใช้ซ้อม (นาที/กม.)</h3><p class="mute sm">คิดจากผลวิ่งล่าสุด ไม่ใช่เวลาเป้าหมาย เพื่อไม่ให้หนักเกินตัว</p></div><div class="paces" id="paces"></div><div id="mvok" class="row" hidden><b role="status">จัดวันซ้อมใหม่แล้ว</b><button id="mvback">ย้อนกลับ</button></div>
+<div id="mv" hidden><h3 id="mvh"></h3><p class="sm">เลือกวันให้แต่ละการซ้อม วันที่ไม่ได้เลือกจะเป็นวันพัก</p><div id="mvl"></div><p class="err" id="mvm" role="status"></p><div class="row"><button class="go" id="mvs">บันทึกการจัดวัน</button><button id="mvc">ยกเลิก</button></div></div>
+<div id="weeks"></div>
 <div class="row"><button id="redo">คำนวณแผนใหม่จากสัปดาห์นี้</button><span class="mute sm">ใช้เมื่อขาดซ้อมหลายวัน หรือร่างกายเปลี่ยนไป</span></div></div></section>
 <style>
 form{display:grid;gap:18px}.g{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:16px}label,legend{font-weight:600}fieldset{border:0;margin:0;padding:0}.t{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}.t label{font-weight:400;font-size:14px;color:var(--mute)}
@@ -79,18 +82,28 @@ form{display:grid;gap:18px}.g{display:grid;grid-template-columns:repeat(auto-fit
 <div id="alist"></div><div class="row"><button class="go" id="seen">ดูแล้ว เตือนอีก 7 วัน</button><span class="mute sm" id="csent"></span></div>
 <details class="opt"><summary>ถาม AI เพิ่มเติม (ไม่บังคับ)</summary><div><p>คัดลอกสรุปไปวางใน AI ตัวใดก็ได้ สรุปมีเป้าหมาย อายุ ข้อมูลสุขภาพ ผลวิ่ง อาการเจ็บ และโน้ต</p><textarea id="sum" rows="8" readonly aria-label="ข้อความสรุป"></textarea><div class="row"><button id="copy">คัดลอกสรุป</button><span id="cmsg" role="status"></span></div><label for="imp">วางคำตอบที่มีบล็อก JSON เพื่อปรับแผน</label><textarea id="imp" rows="4"></textarea><div class="row"><button id="chk">ตรวจดูก่อน</button><button class="go" id="app" hidden>ใช้แผนนี้</button></div><p id="jmsg" role="status"></p></div></details></div></section>
 <section id="setup" hidden><div class="w"><h2>ตั้งเป้าหมาย</h2><form id="sf">
-<div class="g"><div><label for="sname">ชื่อที่แสดง</label><input id="sname" maxlength="16"></div><div><label for="sage">อายุ</label><input id="sage" inputmode="numeric"></div></div>
+<div class="g"><div><label for="sname">ชื่อที่แสดง</label><input id="sname" maxlength="16"></div><div><label for="scolor">สีของฉัน</label><select id="scolor"><option value="0">แดงอิฐ</option><option value="1">ม่วง</option><option value="2">น้ำเงิน</option><option value="3">เขียว</option></select></div><div><label for="sage">อายุ</label><input id="sage" inputmode="numeric"></div></div>
 <div class="g"><div><label for="sdist">ระยะเป้าหมาย</label><select id="sdist"><option value="0">5K</option><option value="1">10K</option><option value="2">ฮาล์ฟ 21.1K</option><option value="3">มาราธอน 42.2K</option></select></div>
 <fieldset><legend>เวลาที่อยากทำได้</legend><div class="t"><label>ชั่วโมง<input id="gh" inputmode="numeric"></label><label>นาที<input id="gm" inputmode="numeric"></label><label>วินาที<input id="gs" inputmode="numeric"></label></div></fieldset><div><label for="sbegin">วันเริ่มซ้อม</label><input id="sbegin" type="date"></div><div><label for="srace">วันแข่งหรือวันสิ้นสุด</label><input id="srace" type="date"></div></div>
 <fieldset><legend>วันที่ซ้อมได้ (2–6 วัน)</legend><div class="pick" id="sdays"><label><input type="checkbox" id="d0"><span>จ.</span></label><label><input type="checkbox" id="d1"><span>อ.</span></label><label><input type="checkbox" id="d2"><span>พ.</span></label><label><input type="checkbox" id="d3"><span>พฤ.</span></label><label><input type="checkbox" id="d4"><span>ศ.</span></label><label><input type="checkbox" id="d5"><span>ส.</span></label><label><input type="checkbox" id="d6"><span>อา.</span></label></div></fieldset>
 <div class="g"><div><label for="rkm">ผลวิ่งล่าสุดที่วิ่งเต็มที่: ระยะ (กม.)</label><input id="rkm" inputmode="decimal"></div><fieldset><legend>เวลาของผลนั้น</legend><div class="t"><label>ชั่วโมง<input id="rh" inputmode="numeric"></label><label>นาที<input id="rm" inputmode="numeric"></label><label>วินาที<input id="rs" inputmode="numeric"></label></div></fieldset><div><label for="svol">ตอนนี้วิ่งสัปดาห์ละกี่กม.</label><input id="svol" inputmode="decimal"></div></div>
 <label class="chk"><input type="checkbox" id="shurt"><span>ตอนนี้มีอาการบาดเจ็บ หรือเพิ่งหายเจ็บ</span></label><label class="chk"><input type="checkbox" id="sheart"><span>มีโรคหัวใจ ความดันสูง เบาหวาน หรือเคยเจ็บหน้าอก หน้ามืด หายใจผิดปกติตอนออกแรง</span></label>
 <p class="err" id="serr" role="alert"></p><div class="row"><button class="go">บันทึกและสร้างแผน</button><span class="mute sm">แผนเดิมจะถูกแทนที่ แต่ผลวิ่งยังอยู่</span></div></form>
-<div><h3>ให้สองเครื่องเห็นเหมือนกัน</h3><p id="where"></p></div><div class="row"><button class="go" id="login" hidden>เข้าสู่ระบบด้วย Google</button><button id="logout" hidden>ออกจากระบบ</button></div><h3>สำรองและย้ายเครื่อง</h3><div class="row"><button id="bcopy">คัดลอกข้อมูลสำรอง</button><span id="bmsg" role="status"></span></div><label for="bin">วางข้อมูลสำรองเพื่อนำเข้า</label><textarea id="bin" rows="3"></textarea><div class="row"><button id="bload">นำเข้า</button></div></div></section>
+<div><h3>บัญชี</h3><p id="where" role="status"></p></div><div class="row"><button id="logout">ออกจากระบบ</button><button id="wipe">ลบบัญชีและข้อมูลทั้งหมด</button></div><p id="wmsg" role="alert" class="err"></p>
+<h3>สำรองและย้ายข้อมูล</h3><div class="row"><button id="bcopy">คัดลอกข้อมูลสำรอง</button><span id="bmsg" role="status"></span></div><label for="bin">วางข้อมูลสำรองเพื่อนำเข้า</label><textarea id="bin" rows="3"></textarea><div class="row"><button id="bload">นำเข้า</button><span id="bpick" class="row"></span></div></div></section>
+<style>.gl{display:grid;gap:10px}.gi{display:grid;grid-template-columns:1fr auto;gap:8px 14px;align-items:center;padding:12px 0;border-top:1px solid var(--line)}.card{background:var(--soft);border-radius:14px;padding:16px 18px;display:grid;gap:10px;border-left:0}.card h3{font-size:21px}.kv{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:12px}.kv b{display:block;font:600 21px/1.3 Kanit,sans-serif}.card details{border:0}.card summary{display:flex;font-weight:600}.card summary::before{content:"+";width:20px}.card details[open]>summary::before{content:"–"}#gshare .chk{padding-block:9px}.card ul{margin:0;padding-left:20px}.gc{font:600 30px/1.2 Kanit,sans-serif;letter-spacing:.08em}</style>
+<section id="groups" hidden><div class="w"><div id="gview" hidden></div><div id="ghome"><div style="display:grid;gap:22px"><h2>กลุ่ม</h2><div id="glist"></div><p id="gmsg" role="status"></p>
+<div class="g"><form id="gjoin"><div><label for="gcode">เข้ากลุ่มด้วยรหัสเชิญ</label><input id="gcode" maxlength="9" autocapitalize="characters" autocomplete="off"></div><button class="go">ขอเข้ากลุ่ม</button></form><form id="gnew"><div><label for="gname">สร้างกลุ่มใหม่</label><input id="gname" maxlength="40" placeholder="ชื่อกลุ่ม" autocomplete="off"></div><button class="go">สร้างกลุ่ม</button></form></div>
+<fieldset id="gshare"><legend>ให้คนในกลุ่มเห็นอะไรของฉัน</legend><p class="mute sm">ทุกกลุ่มที่อยู่เห็นชื่อ เป้าหมาย แผน และผลวิ่ง (วันที่ ระยะ เวลา เพซ รอบขา ความชัน อากาศ ความรู้สึก) ส่วนด้านล่างซ่อนไว้จนกว่าจะเปิด</p>
+<label class="chk"><input type="checkbox" id="xhr"><span>ชีพจร</span></label><label class="chk"><input type="checkbox" id="xage"><span>อายุ</span></label><label class="chk"><input type="checkbox" id="xpain"><span>อาการเจ็บจากการวิ่ง</span></label><label class="chk"><input type="checkbox" id="xhealth"><span>ข้อมูลสุขภาพที่ติ๊กไว้ตอนตั้งเป้าหมาย</span></label><label class="chk"><input type="checkbox" id="xnote"><span>โน้ต</span></label></fieldset></div></div></div></section>
+<section id="users" hidden><div class="w"><h2>ผู้ใช้</h2><p id="usite" class="warn" hidden>ยังไม่ได้กรอกชื่อและช่องทางติดต่อผู้ดูแลใน <code>site.js</code> กรอกก่อนเปิดให้คนอื่นใช้ เพราะต้องแสดงในนโยบายความเป็นส่วนตัว</p><h3>รออนุญาต</h3><div id="uwait"></div><h3>ใช้งานได้</h3><div id="uok"></div><p id="umsg" role="status"></p><p class="mute sm">การยกเลิกสิทธิ์ทำให้เข้าใช้ไม่ได้ แต่ไม่ลบข้อมูลของเขา เจ้าของข้อมูลเป็นคนลบเองได้</p></div></section>
 </main>
-<script src="config.js"></script>
-<script src="engine.js"></script>
-<script src="analyze.js"></script>
-<script src="app.js"></script>
-<script type="module" src="cloud.js"></script>
+<footer><div class="w"><a href="privacy.html">นโยบายความเป็นส่วนตัว</a></div></footer>
+<script src="config.js?v=3"></script>
+<script src="site.js?v=3"></script>
+<script src="engine.js?v=3"></script>
+<script src="analyze.js?v=3"></script>
+<script src="app.js?v=3"></script>
+<script src="social.js?v=3"></script>
+<script type="module" src="cloud.js?v=3"></script>
 </body></html>

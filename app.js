@@ -1,5 +1,7 @@
+window.App = { admin: false, onStore() { }, onTab() { } };
 {
-const E = Engine, $ = i => document.getElementById(i), KEY = 'runplan-v1';
+const App = window.App, E = Engine, $ = i => document.getElementById(i), OLD = 'runplan-v1';
+let KEY = ''; // ที่เก็บในเครื่อง แยกตามบัญชี ว่างเมื่อยังไม่เข้าสู่ระบบ
 const DN = ['5K', '10K', 'ฮาล์ฟมาราธอน', 'มาราธอน'], WD = ['จ.', 'อ.', 'พ.', 'พฤ.', 'ศ.', 'ส.', 'อา.'], FEEL = ['', 'สบาย', 'พอดี', 'หนัก', 'เต็มแรง'];
 const TN = { easy: 'วิ่งเบา', long: 'วิ่งยาว', tempo: 'เทมโป', interval: 'อินเทอร์วัล', race: 'เพซแข่ง', strides: 'วิ่งเบา + เร่งสั้น', goal: 'วันแข่ง', rest: 'พัก' };
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -21,11 +23,11 @@ function makePlan(s, adj = {}) {
   const level = Math.max(0, Math.min(16, E.levelOf(E.vdot(s.rkm, s.rsec)) + (adj.pace || 0)));
   return { p: { dist: s.dist, level, vol, mask: s.mask, weeks }, start, from, over: adj.over || {}, note: adj.note || '' };
 }
-function blank(i) {
-  const s = { name: i ? 'แฟน' : 'ฉัน', age: 35, dist: 1, goal: 3600, begin: today(), race: add(mon(today()), 7 * 11 + 6), mask: 74, rkm: 5, rsec: 1980, vol: 15, hurt: false, heart: false };
+function blank(name = 'ฉัน') {
+  const s = { name, color: 0, age: 35, dist: 1, goal: 3600, begin: today(), race: add(mon(today()), 7 * 11 + 6), mask: 74, rkm: 5, rsec: 1980, vol: 15, hurt: false, heart: false };
   return { s, plan: makePlan(s), at: 0, runs: {} };
 }
-let st = { who: 0, u: [blank(0), blank(1)] }, saved = false, edit = null, undoRun = null, pend = null, remote = null, prevPlan = null;
+let st = { who: 0, u: [blank()] }, saved = false, edit = null, undoRun = null, pend = null, prevPlan = null;
 const cur = () => st.u[st.who];
 
 // รวมข้อมูลสองชุดของคนเดียวกัน: เป้าหมายใช้ชุดใหม่กว่า ผลวิ่งรวมกันทีละรายการ ผลลัพธ์เหมือนกันไม่ว่ารวมจากเครื่องไหน
@@ -34,67 +36,19 @@ const head = x => ({ s: x.s, plan: x.plan, at: x.at });
 function mergeU(x, y) {
   if (!y || !y.s || !y.plan) return x;
   const runs = { ...x.runs }; for (const k in y.runs || {}) if (validRun(y.runs[k]) && (!runs[k] || newer(y.runs[k], runs[k]))) runs[k] = y.runs[k];
-  return { ...((y.at || 0) > 0 && newer(head(y), head(x)) && validSetup(y) ? head(y) : head(x)), runs, sent: Math.max(x.sent || 0, Number.isFinite(y.sent) ? y.sent : 0) };
+  return { ...((y.at || 0) > 0 && newer(head(y), head(x)) && validSetup(y) ? head(y) : head(x)), runs, sent: Math.max(x.sent || 0, Number.isFinite(y.sent) ? y.sent : 0), share: (y.share?.at || 0) > (x.share?.at || 0) ? y.share : x.share || { at: 0 } };
 }
-const merge = (a, b) => Array.isArray(b?.u) ? { who: a.who, u: a.u.map((x, i) => mergeU(x, b.u[i])) } : a;
-const canon = x => JSON.stringify([x.s, x.plan, x.at, Object.entries(x.runs || {}).sort((p, q) => p[0] < q[0] ? -1 : 1), x.sent || 0]);
+const canon = x => JSON.stringify([x.s, x.plan, x.at, Object.entries(x.runs || {}).sort((p, q) => p[0] < q[0] ? -1 : 1), x.sent || 0, x.share || { at: 0 }]);
 const used = x => x.at > 0 || Object.keys(x.runs).length > 0;
 const validRun = r => r && okDate(r.date || '') && isFinite(r.km) && isFinite(r.sec) && isFinite(r.at);
 const validSetup = y => okDate(y.s.race || '') && okDate(y.plan.start || '') && [0, 1, 2, 3].includes(y.s.dist) && E.validPlan(y.plan.p);
-try { const x = JSON.parse(localStorage.getItem(KEY)); if (x) { st = merge(st, x); st.who = x.who ? 1 : 0; } saved = true; } catch { }
-const local = () => { try { localStorage.setItem(KEY, JSON.stringify(st)); saved = true; } catch { saved = false; } };
-function store() { local(); push(st.who); where(); }
-
-// ข้อมูลร่วม: เฉพาะอีเมลใน firestore.rules ที่อ่านและเขียนได้
-let status = '', busy = [false, false], again = [false, false], seen = [null, null];
-async function push(i) {
-  if (!remote || !used(st.u[i]) || seen[i] === canon(st.u[i])) return;
-  if (busy[i]) { again[i] = true; return; }
-  busy[i] = true; const x = st.u[i], c = canon(x);
-  for (let k = 0; k < 2; k++) {
-    seen[i] = c; // ตั้งก่อนส่ง เพื่อไม่ทับค่าที่ใหม่กว่าซึ่งเข้ามาระหว่างรอ
-    try { await remote.set('p' + i, { json: JSON.stringify(x) }); status = 'ok'; break; }
-    catch (e) { status = 'fail'; seen[i] = null; if (e?.code !== 'unavailable') break; await new Promise(r => setTimeout(r, 1500 + Math.random() * 1500)); }
-  }
-  busy[i] = false; where(); if (again[i]) { again[i] = false; push(i); }
-}
-function receive(snap) {
-  const before = st.u.map(canon);
-  for (const d of snap.docs) {
-    const i = ['p0', 'p1'].indexOf(d.id); if (i < 0) continue;
-    try { const y = JSON.parse(d.data().json); seen[i] = canon({ ...y, runs: y.runs || {} }); st.u[i] = mergeU(st.u[i], y); } catch { }
-  }
-  if (st.u.some((x, i) => canon(x) !== before[i])) { local(); render(); if ($('setup').hidden) fillSetup(); }
-  if (!snap.metadata.fromCache) { status = 'ok'; push(0); push(1); }
-  where();
-}
-let account = null, off = null;
-const joinKey = () => KEY + '-joined-' + account.uid;
-function join() {
-  try { localStorage.setItem(joinKey(), '1'); } catch { }
-  $('ask').hidden = true; remote = window.Cloud; status = 'wait'; where();
-  const t = setTimeout(() => { if (status === 'wait') { status = 'slow'; where(); } }, 10000);
-  off = remote.listen(s => { if (!s.metadata.fromCache) clearTimeout(t); receive(s); }, e => { clearTimeout(t); stop(e?.code === 'permission-denied' ? 'denied' : 'lost'); });
-}
-function stop(why) { if (off) off(); off = remote = null; seen = [null, null]; status = why; $('ask').hidden = true; where(); }
-function where() {
-  const on = !!window.Cloud;
-  $('login').hidden = !on || !!account; $('logout').hidden = !account; $('signin').hidden = !on || !!account;
-  $('where').textContent = remote ? {
-    wait: 'กำลังเชื่อมข้อมูลร่วม', slow: 'ยังเชื่อมข้อมูลร่วมไม่ได้ ข้อมูลที่เห็นอาจไม่ล่าสุด', fail: 'บันทึกในเครื่องนี้แล้ว แต่ยังส่งขึ้นข้อมูลร่วมไม่ได้ จะลองใหม่เมื่อบันทึกครั้งถัดไป',
-    ok: `ใช้ข้อมูลร่วมอยู่ในชื่อ ${account?.email || ''} ทั้งสองบัญชีเห็นเป้าหมาย ข้อมูลสุขภาพ และผลวิ่งเหมือนกัน` }[status]
-    : status === 'denied' ? `บัญชี ${account?.email || ''} ยังไม่ได้รับสิทธิ์ เพิ่มอีเมลนี้ในกฎของ Firestore หรือเข้าด้วยบัญชีอื่น`
-    : status === 'lost' ? 'ขาดการเชื่อมต่อกับข้อมูลร่วม โหลดหน้าใหม่เพื่อเชื่อมอีกครั้ง ข้อมูลที่กรอกยังอยู่ในเครื่องนี้'
-    : status === 'ask' ? 'รอเลือกว่าจะรวมข้อมูลเครื่องนี้หรือไม่ ดูกล่องด้านบน'
-    : status === 'nologin' ? 'เข้าสู่ระบบไม่สำเร็จ ถ้าเปิดจากใน LINE ให้เปิดลิงก์ใน Safari หรือ Chrome แล้วลองใหม่'
-    : saved ? 'ข้อมูลอยู่ในเบราว์เซอร์นี้เท่านั้น ถ้าล้างข้อมูลเบราว์เซอร์หรือเปลี่ยนเครื่อง ข้อมูลจะหาย' + (on ? ' เข้าสู่ระบบเพื่อใช้ข้อมูลร่วม' : ' คัดลอกสำรองไว้ในแอปโน้ตเป็นระยะ')
-      : 'เบราว์เซอร์นี้เก็บข้อมูลถาวรไม่ได้ กรุณาคัดลอกข้อมูลสำรองก่อนปิดหน้า';
-}
+const local = () => { if (!KEY) return; try { localStorage.setItem(KEY, JSON.stringify({ u: st.u })); saved = true; } catch { saved = false; } };
+function store() { local(); App.onStore(); }
 
 function sessions(u = cur()) {
   const o = {}, pl = u.plan;
   E.build(pl.p).forEach((w, i) => w.forEach((x, d) => { const k = add(pl.start, i * 7 + d); if (x && k >= pl.from && k < add(u.s.race, -1)) o[k] = x; }));
-  for (const k in pl.over) if (k < u.s.race) o[k] = pl.over[k];
+  for (const k in pl.over) if (k < u.s.race) { if (pl.over[k].mv && pl.over[k].type === 'rest') delete o[k]; else o[k] = pl.over[k]; }
   o[u.s.race] = { type: 'goal', km: E.DIST[u.s.dist] };
   return o;
 }
@@ -169,6 +123,46 @@ function showReminder(S) {
   $('csent').textContent = u.sent ? `ดูล่าสุด ${th(iso(new Date(u.sent)))} มีผลวิ่งใหม่หลังจากนั้น ${r.fresh} ครั้ง` : '';
 }
 
+// จัดวันซ้อมในสัปดาห์ใหม่ทั้งสัปดาห์: เลือกวันให้แต่ละการซ้อม แล้วบันทึกพร้อมกัน
+let mv = null;
+const HEAVY = { long: 1, tempo: 1, interval: 1, race: 1, goal: 1 };
+function movable(S, k0) {
+  const u = cur(), t = today(), logged = new Set(runs(u).map(r => r.date));
+  const free = Array.from({ length: 7 }, (_, i) => add(k0, i)).filter(k => k >= t && k >= u.plan.from && k < u.s.race && !(k === t && logged.has(k)));
+  return { free, items: free.filter(k => S[k] && S[k].km).map(k => ({ from: k, x: S[k] })) };
+}
+function openMove(k0) {
+  const S = sessions(), m = movable(S, k0); if (!m.items.length) return;
+  mv = { k0, w: st.who, at: cur().at, S, ...m }; $('mv').hidden = false; $('mvh').textContent = `จัดวันซ้อม ${th(k0)} – ${th(add(k0, 6))}`;
+  $('mvl').innerHTML = m.items.map((q, i) => `<div class="mvr"><label for="mv${i}">${esc(TN[q.x.type])} ${f1(q.x.km)} กม.</label><select id="mv${i}">${m.free.map(k => `<option value="${k}"${k === q.from ? ' selected' : ''}>${WD[dow(k)]} ${th(k)}</option>`).join('')}</select></div>`).join('');
+  checkMove(); $('mv').scrollIntoView({ block: 'start' }); $('mv0').focus({ preventScroll: true });
+}
+function closeMove() { mv = null; $('mv').hidden = true; }
+const picks = () => mv.items.map((q, i) => ({ k: $('mv' + i).value, x: q.x }));
+function checkMove() {
+  const p = picks(), dup = p.filter((q, i) => p.findIndex(z => z.k === q.k) !== i), W = { ...mv.S }; for (const k of mv.free) delete W[k]; p.forEach(q => { W[q.k] = q.x; });
+  const near = [...new Set(p.flatMap(q => HEAVY[q.x.type] ? [-1, 1].filter(d => HEAVY[W[add(q.k, d)]?.type]).map(d => [q.k, add(q.k, d)].sort().join()) : []))];
+  const day = k => WD[dow(k)] + ' ' + th(k), msg = [];
+  if (dup.length) msg.push(`${[...new Set(dup.map(q => day(q.k)))].join(', ')} มีการซ้อมซ้อนกัน เลือกได้วันละ 1 รายการ`);
+  else {
+    if (near.length) msg.push('วันหนักติดกัน: ' + near.map(n => n.split(',').map(day).join(' กับ ')).join(', ') + ' ควรมีวันเบาหรือวันพักคั่น');
+    if (p.some(q => q.k === add(cur().s.race, -1))) msg.push('วันก่อนแข่งควรพัก');
+  }
+  $('mvm').textContent = msg.join(' • '); $('mvs').disabled = dup.length > 0; $('mvs').textContent = msg.length && !dup.length ? 'บันทึกตามนี้อยู่ดี' : 'บันทึกการจัดวัน';
+}
+$('mvl').onchange = checkMove; $('mvc').onclick = closeMove;
+$('mvs').onclick = () => {
+  if (!mv || mv.w !== st.who || mv.at !== cur().at) return closeMove(); const p = picks(); if (new Set(p.map(q => q.k)).size !== p.length) return;
+  if (p.every((q, i) => q.k === mv.items[i].from)) return closeMove();
+  const u = cur(), over = { ...u.plan.over }; keep();
+  // วันที่ว่างลงใส่วันพัก เพื่อทับการซ้อมเดิมของแผน
+  for (const k of mv.free) over[k] = { type: 'rest', km: 0, mv: 1 };
+  p.forEach((q, i) => { over[q.k] = { ...q.x, mv: 1 }; if (q.k === mv.items[i].from) { if (u.plan.over[q.k]) over[q.k] = u.plan.over[q.k]; else delete over[q.k]; } });
+  u.plan = { ...u.plan, over }; closeMove(); done('จัดวันซ้อมใหม่แล้ว'); $('mvok').hidden = false; $('mvok').scrollIntoView({ block: 'center' });
+};
+$('mvnow').onclick = () => { location.hash = 'plan'; setTimeout(() => openMove(mon(today())), 60); };
+$('mvback').onclick = () => $('back').onclick();
+
 let advice = null;
 function analyse(S) {
   const u = cur(), D = E.DIST[u.s.dist];
@@ -196,9 +190,9 @@ function drawTrack() {
   g.insertAdjacentHTML('beforeend', s);
 }
 function render() {
-  document.documentElement.dataset.who = st.who;
+  document.documentElement.dataset.color = [0, 1, 2, 3].includes(cur().s.color) ? cur().s.color : 0;
   const u = cur(), s = u.s, pl = u.plan, S = sessions(), t = today(), R = runs(), done = new Set(R.map(r => r.date)), wi = Math.floor(diff(pl.start, t) / 7);
-  $('who').innerHTML = st.u.map((x, i) => `<button data-w="${i}" aria-pressed="${i === st.who}">${esc(x.s.name)}</button>`).join('');
+  $('who').textContent = s.name;
   $('sample').hidden = u.at > 0;
   const wait = t < pl.from, x = wait ? null : S[t], left = diff(t, s.race);
   $('in').innerHTML = `<p>${wait ? 'ยังไม่ถึงวันเริ่มซ้อม' : wi < pl.p.weeks ? `สัปดาห์ ${wi + 1} จาก ${pl.p.weeks}` : 'จบแผนแล้ว'}${left > 0 ? ` อีก ${left} วันถึงเป้าหมาย` : ''}</p><b>${wait ? 'เริ่ม ' + th(pl.from, { day: 'numeric', month: 'short', year: '2-digit' }) : x ? esc(TN[x.type]) + (x.km ? ' ' + f1(x.km) + ' กม.' : '') : 'วันพัก'}</b><p>${x ? esc(detail(x)) : wait ? 'เปลี่ยนวันเริ่มได้ที่หน้าตั้งเป้าหมาย' : 'พักหรือเดินเบาๆ ให้ร่างกายฟื้น'}</p>${done.has(t) ? '<p>บันทึกผลวันนี้แล้ว ✓</p>' : '<button data-go="log">บันทึกผลวันนี้</button>'}`;
@@ -210,12 +204,13 @@ function render() {
   $('paces').innerHTML = [['วิ่งเบาและวิ่งยาว', clock(P.easy[0]) + '–' + clock(P.easy[1])], ['เพซแข่งตามความฟิตตอนนี้', clock(P.race)], ['เทมโป', clock(P.tempo)], ['อินเทอร์วัล', clock(P.interval)], ['ชีพจรวันวิ่งเบา (ประมาณ)', 'ไม่เกิน ' + Math.round(mx * .75)]].map(a => `<div>${a[0]}<b>${a[1]}</b></div>`).join('');
   const wk = weekly(S), top = Math.max(...wk.map(a => a.plan), 1);
   const bw = E.baseWeeks(pl.p);
-  $('weeks').innerHTML = wk.map((a, i) => `${bw && !i ? '<h3>ช่วงสร้างพื้นฐาน</h3>' : bw && i === bw ? '<h3>ช่วงเตรียมแข่ง</h3>' : ''}<details class="${i === wi ? 'cur' : ''}"${i === wi ? ' open' : ''}><summary><span>${i + 1}. ${th(a.k)}</span><i style="width:${a.plan / top * 100}%"></i><span>${f1(a.plan)} กม.</span></summary><ul>${WD.map((n, d) => [n, S[add(a.k, d)], add(a.k, d)]).filter(z => z[1]).map(z => `<li><b>${z[0]} ${esc(TN[z[1].type])}${z[1].km ? ' ' + f1(z[1].km) + ' กม.' : ''}</b><br>${esc(detail(z[1]))}${pl.over[z[2]] ? ' <span class="mute">(ปรับแล้ว)</span>' : ''}</li>`).join('')}</ul></details>`).join('');
+  $('weeks').innerHTML = wk.map((a, i) => `${bw && !i ? '<h3>ช่วงสร้างพื้นฐาน</h3>' : bw && i === bw ? '<h3>ช่วงเตรียมแข่ง</h3>' : ''}<details class="${i === wi ? 'cur' : ''}"${i === wi ? ' open' : ''}><summary><span>${i + 1}. ${th(a.k)}</span><i style="width:${a.plan / top * 100}%"></i><span>${f1(a.plan)} กม.</span></summary><ul>${WD.map((n, d) => [n, S[add(a.k, d)], add(a.k, d)]).filter(z => z[1]).map(z => `<li><b>${z[0]} ${esc(TN[z[1].type])}${z[1].km ? ' ' + f1(z[1].km) + ' กม.' : ''}</b><br>${esc(detail(z[1]))}${pl.over[z[2]] ? ` <span class="mute">(${pl.over[z[2]].mv ? 'สลับวัน' : 'ปรับแล้ว'})</span>` : ''}</li>`).join('')}</ul>${movable(S, a.k).free.length > 1 && movable(S, a.k).items.length ? `<button data-mv="${a.k}" style="margin-bottom:14px">จัดวันสัปดาห์นี้</button>` : ''}</details>`).join('');
+  $('mvnow').hidden = !(movable(S, mon(t)).free.length > 1 && movable(S, mon(t)).items.length); if (mv && (mv.w !== st.who || mv.at !== u.at)) closeMove();
   $('runs').innerHTML = R.length ? R.map(r => `<div class="run"><div><b>${th(r.date, { weekday: 'short', day: 'numeric', month: 'short' })} ${f1(r.km * 10) / 10} กม. ใน ${clock(r.sec)}</b><br><span class="mute">เพซ ${clock(r.sec / r.km)}${r.hr ? ' ชีพจร ' + (+r.hr) : ''} ${FEEL[r.feel] || ''} ${esc(r.note || '')}${extra(r).map(z => '<br>' + esc(z)).join('')}</span></div><div class="row"><button data-ed="${esc(r.id)}">แก้ไข</button><button data-del="${esc(r.id)}">ลบ</button></div></div>`).join('') : '<p class="mute">ยังไม่มีผลวิ่ง บันทึกครั้งแรกด้านบนได้เลย</p>';
   const plan = Object.keys(S).filter(k => k <= t && S[k].km && k >= pl.from && (k < t || done.has(k))), hit = plan.filter(k => done.has(k)).length;
   const best = R.filter(r => r.feel === 4 && r.km >= 1.5).sort((a, b) => b.date.localeCompare(a.date))[0], vd = best ? E.vdot(best.km, best.sec) : E.vdot(s.rkm, s.rsec), est = E.raceTime(vd, E.DIST[s.dist]);
   $('fig').innerHTML = [[clock(est), `เวลาที่คาดว่าทำได้ตอนนี้ใน ${DN[s.dist]} จาก${best ? 'ผลวิ่งเต็มแรงล่าสุด' : 'ผลที่กรอกตอนตั้งค่า'}`], [est <= s.goal ? 'ถึงแล้ว' : clock(est - s.goal), 'เหลืออีกถึงเวลาเป้าหมาย'], [plan.length ? hit + ' / ' + plan.length : '–', 'วันที่ซ้อมตามแผน'], [f1(R.reduce((a, r) => a + r.km, 0)), 'กม. ที่บันทึกทั้งหมด']].map(a => `<div><b>${a[0]}</b>${a[1]}</div>`).join('');
-  $('sum').value = summary(S, R, W); showReminder(S); showAnalysis(S); $('back').hidden = !prevPlan; drawTrack(); charts();
+  $('sum').value = summary(S, R, W); showReminder(S); showAnalysis(S); $('back').hidden = !prevPlan; if (!prevPlan) $('mvok').hidden = true; drawTrack(); charts();
 }
 function weekly(S) { const u = cur(), R = runs(); return Array.from({ length: u.plan.p.weeks }, (_, i) => { const k = add(u.plan.start, i * 7), e = add(k, 7); return { k, plan: Object.keys(S).filter(d => d >= k && d < e).reduce((a, d) => a + (S[d].km || 0), 0), real: R.filter(r => r.date >= k && r.date < e).reduce((a, r) => a + r.km, 0) }; }); }
 function charts() {
@@ -256,12 +251,12 @@ paceAdjust คือ -2 ถึง 2 (บวกคือเร็วขึ้น)
 
 const hms = a => num($(a + 'h').value) * 3600 + num($(a + 'm').value) * 60 + num($(a + 's').value);
 const setHms = (a, s) => { $(a + 'h').value = Math.floor(s / 3600) || ''; $(a + 'm').value = Math.floor(s / 60) % 60; $(a + 's').value = p2(s % 60); };
-function fillSetup() { const s = cur().s; $('sname').value = s.name; $('sage').value = s.age; $('sdist').value = s.dist; setHms('g', s.goal); $('sbegin').value = s.begin || cur().plan.from; $('srace').value = s.race; for (let i = 0; i < 7; i++) $('d' + i).checked = !!(s.mask >> i & 1); $('rkm').value = s.rkm; setHms('r', s.rsec); $('svol').value = s.vol; $('shurt').checked = s.hurt; $('sheart').checked = s.heart; $('serr').textContent = ''; }
+function fillSetup() { const s = cur().s; $('scolor').value = s.color || 0; $('sname').value = s.name; $('sage').value = s.age; $('sdist').value = s.dist; setHms('g', s.goal); $('sbegin').value = s.begin || cur().plan.from; $('srace').value = s.race; for (let i = 0; i < 7; i++) $('d' + i).checked = !!(s.mask >> i & 1); $('rkm').value = s.rkm; setHms('r', s.rsec); $('svol').value = s.vol; $('shurt').checked = s.hurt; $('sheart').checked = s.heart; $('serr').textContent = ''; }
 const spHint = $('spmsg').textContent;
 $('lsp').oninput = () => { const v = $('lsp').value.trim(), s = parseSplits(v); $('spmsg').textContent = !v ? spHint : !s ? 'ยังอ่านบางค่าไม่ได้ ใช้รูปแบบ 6:20 หรือ 620' : `อ่านได้ ${s.length} กม. ${halves(s)}`; };
 function resetLog() { edit = null; $('lf').reset(); $('spmsg').textContent = spHint; $('ldate').value = today(); $('lsave').textContent = 'บันทึก'; $('lcancel').hidden = true; $('lerr').textContent = ''; }
 $('sf').onsubmit = e => {
-  e.preventDefault(); const n = { name: $('sname').value.trim() || cur().s.name, age: Math.round(num($('sage').value)), dist: +$('sdist').value, goal: hms('g'), begin: $('sbegin').value, race: $('srace').value, mask: 0, rkm: num($('rkm').value), rsec: hms('r'), vol: num($('svol').value), hurt: $('shurt').checked, heart: $('sheart').checked };
+  e.preventDefault(); const n = { name: $('sname').value.trim() || cur().s.name, color: +$('scolor').value, age: Math.round(num($('sage').value)), dist: +$('sdist').value, goal: hms('g'), begin: $('sbegin').value, race: $('srace').value, mask: 0, rkm: num($('rkm').value), rsec: hms('r'), vol: num($('svol').value), hurt: $('shurt').checked, heart: $('sheart').checked };
   for (let i = 0; i < 7; i++) if ($('d' + i).checked) n.mask |= 1 << i;
   const c = E.bits(n.mask).length, pg = n.goal / E.DIST[n.dist], pr = n.rsec / (n.rkm || 1);
   const er = n.age < 13 || n.age > 90 ? 'อายุต้องอยู่ระหว่าง 13–90 ปี' : pg < 150 || pg > 900 ? 'ตรวจเวลาเป้าหมายอีกครั้ง เพซที่ได้ไม่สมจริง' : !okDate(n.begin) ? 'เลือกวันเริ่มซ้อม' : !okDate(n.race) || n.race <= today() ? 'วันแข่งต้องเป็นวันหลังจากวันนี้' : diff(n.begin, n.race) < 7 ? 'วันแข่งต้องห่างจากวันเริ่มซ้อมอย่างน้อย 7 วัน' : diff(n.begin, n.race) > 728 ? 'วันแข่งต้องห่างจากวันเริ่มซ้อมไม่เกิน 2 ปี' : c < 2 || c > 6 ? 'เลือกวันซ้อม 2–6 วัน เพื่อให้มีวันพัก' : n.rkm < 1 || n.rkm > 50 ? 'ผลวิ่งล่าสุดต้องมีระยะ 1–50 กม.' : pr < 150 || pr > 900 ? 'ตรวจเวลาของผลวิ่งล่าสุดอีกครั้ง เพซที่ได้ไม่สมจริง' : '';
@@ -299,7 +294,15 @@ $('copy').onclick = () => copy($('sum').value, 'sum', 'cmsg');
 $('seen').onclick = () => { cur().sent = Date.now(); store(); render(); };
 $('rlater').onclick = () => { try { localStorage.setItem(snoozeKey(), today()); } catch { } $('remind').hidden = true; };
 $('bcopy').onclick = () => { const x = JSON.stringify({ runplan: 1, u: st.u }); $('bin').value = x; copy(x, 'bin', 'bmsg'); };
-$('bload').onclick = () => { try { const x = JSON.parse($('bin').value); if (!x.runplan) throw 0; st = merge(st, x); store(); push(0); push(1); render(); fillSetup(); $('bin').value = ''; $('bmsg').textContent = 'นำเข้าแล้ว'; } catch { $('bmsg').textContent = 'ข้อมูลสำรองไม่ถูกต้อง คัดลอกมาให้ครบทั้งก้อน'; } };
+// ไฟล์สำรองรุ่นเก่ามีสองคน ให้เลือกว่าคนไหนคือเจ้าของบัญชีนี้
+function takeBackup(x) { const n = mergeU(cur(), x); n.at = Math.max(n.at, 1); st.u[0] = n; store(); render(); fillSetup(); $('bin').value = ''; $('bpick').innerHTML = ''; $('bmsg').textContent = 'นำเข้าแล้ว'; }
+$('bload').onclick = () => {
+  try {
+    const x = JSON.parse($('bin').value), L = x.u.filter(y => y?.s && y.plan && validSetup(y) && used({ at: y.at || 0, runs: y.runs || {} })); if (!x.runplan || !L.length) throw 0;
+    if (L.length === 1) return takeBackup(L[0]);
+    $('bmsg').textContent = 'ข้อมูลนี้มีหลายคน เลือกว่าคุณคือใคร'; $('bpick').replaceChildren(...L.map(y => { const b = document.createElement('button'); b.textContent = `${y.s.name} (ผลวิ่ง ${runs(y).length} ครั้ง)`; b.onclick = () => takeBackup(y); return b; }));
+  } catch { $('bmsg').textContent = 'ข้อมูลสำรองไม่ถูกต้อง คัดลอกมาให้ครบทั้งก้อน'; }
+};
 function parseCoach(txt) {
   const i = txt.search(/\{\s*"runcoach"/); if (i < 0) return null; let d = 0, q = false, j = i;
   for (; j < txt.length; j++) { const c = txt[j]; if (q) { if (c === '\\') j++; else if (c === '"') q = false; } else if (c === '"') q = true; else if (c === '{') d++; else if (c === '}' && !--d) break; }
@@ -329,35 +332,34 @@ $('app').onclick = () => {
 $('back').onclick = () => { if (!prevPlan) return; const u = st.u[prevPlan.w]; u.s = prevPlan.s; u.plan = prevPlan.plan; u.at = Date.now(); prevPlan = null; store(); render(); fillSetup(); $('imsg').textContent = 'กลับไปใช้แผนเดิมแล้ว'; };
 document.addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b) return; const d = b.dataset;
-  if (d.w) { st.who = +d.w; prevPlan = pend = null; $('app').hidden = true; $('undo').hidden = true; $('lmsg').textContent = $('imsg').textContent = $('jmsg').textContent = ''; store(); resetLog(); fillSetup(); render(); }
+  if (d.mv) openMove(d.mv);
   if (d.go) location.hash = d.go;
-  if (d.del) { undoRun = { w: st.who, id: d.del, r: cur().runs[d.del] }; cur().runs[d.del] = { ...undoRun.r, del: 1, at: Date.now() }; if (edit === d.del) resetLog(); store(); render(); $('lmsg').textContent = 'ลบแล้ว'; $('undo').hidden = false; $('undo').focus(); }
+  if (d.del) { undoRun = { w: st.who, id: d.del, r: cur().runs[d.del] }; cur().runs[d.del] = { date: undoRun.r.date, km: undoRun.r.km, sec: undoRun.r.sec, del: 1, at: Date.now() }; if (edit === d.del) resetLog(); store(); render(); $('lmsg').textContent = 'ลบแล้ว'; $('undo').hidden = false; $('undo').focus(); }
   if (d.ed) { const r = cur().runs[d.ed]; edit = d.ed; $('ldate').value = r.date; $('lkm').value = r.km; setHms('l', r.sec); $('lhr').value = r.hr || ''; $('f' + (r.feel || 2)).checked = true; $('lnote').value = r.note || ''; $('lcad').value = r.cad || ''; $('lmax').value = r.max || ''; $('lelev').value = r.elev || ''; $('lwx').value = r.wx || ''; $('lsurf').value = r.surf || ''; $('lpain').value = r.pain || ''; $('lsp').value = splits(r).map(clock).join(' '); $('more').open = extra(r).length > 0; $('lsave').textContent = 'บันทึกการแก้ไข'; $('lcancel').hidden = false; $('lkm').focus(); }
 });
 function tab() {
-  let h = location.hash.slice(1); const all = ['today', 'plan', 'log', 'stats', 'coach', 'setup']; if (!all.includes(h)) h = 'today';
-  all.forEach(i => $(i).hidden = i !== h); document.querySelectorAll('#nav a').forEach(a => a.hash === '#' + h ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current')); const nv = $('nav'), on = nv.querySelector('[aria-current]'); nv.scrollLeft = on.offsetLeft - nv.offsetLeft - 60; scrollTo(0, 0); drawTrack(); charts();
+  let h = location.hash.slice(1); const all = ['today', 'plan', 'log', 'stats', 'coach', 'groups', 'setup'].concat(App.admin ? 'users' : []); if (!all.includes(h)) h = 'today';
+  ['today', 'plan', 'log', 'stats', 'coach', 'groups', 'setup', 'users'].forEach(i => $(i).hidden = i !== h); document.querySelectorAll('#nav a').forEach(a => a.hash === '#' + h ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current')); const nv = $('nav'), on = nv.querySelector('[aria-current]'); nv.scrollLeft = on.offsetLeft - nv.offsetLeft - 60; scrollTo(0, 0); drawTrack(); charts(); App.onTab(h);
 }
 addEventListener('hashchange', tab);
 let day = today(); document.addEventListener('visibilitychange', () => { if (!document.hidden && today() !== day) { if ($('ldate').value === day) $('ldate').value = today(); day = today(); render(); } });
-where(); resetLog(); fillSetup(); render(); tab();
+
 const ro = new ResizeObserver(() => { drawTrack(); charts(); }); ro.observe(document.body);
-// เข้าสู่ระบบ: ถ้าเครื่องนี้มีข้อมูลเดิมและมีข้อมูลร่วมอยู่แล้ว ให้เลือกก่อน เพื่อไม่ให้ผลวิ่งไปรวมผิดคน
-const login = () => window.Cloud.login().catch(() => { status = 'nologin'; where(); location.hash = 'setup'; });
-$('login').onclick = $('login2').onclick = login;
-$('logout').onclick = () => window.Cloud.logout();
-function cloudReady() {
-  where(); if (!window.Cloud) return;
-  window.Cloud.watch(async who => {
-    stop(''); account = who; where(); if (!who) return; const me = who;
-    let joined = false; try { joined = !!localStorage.getItem(joinKey()); } catch { }
-    if (joined || !st.u.some(used)) return join();
-    status = 'wait'; let docs; try { docs = await window.Cloud.read(); } catch (e) { if (account === me) stop(e?.code === 'permission-denied' ? 'denied' : 'lost'); return; }
-    if (account !== me) return; if (!docs.length) return join();
-    status = 'ask'; where(); $('asklist').textContent = st.u.filter(used).map(x => `${x.s.name}: ผลวิ่ง ${runs(x).length} ครั้ง`).join(' • '); $('ask').hidden = false;
-    $('askmerge').onclick = join;
-    $('askdrop').onclick = () => { try { localStorage.setItem(KEY + '-old', JSON.stringify(st)); } catch { return; } st = { who: st.who, u: [blank(0), blank(1)] }; local(); resetLog(); render(); fillSetup(); join(); };
-  });
-}
-addEventListener('cloud-ready', cloudReady);
+
+// ช่องทางเดียวที่ social.js ใช้คุยกับหน้านี้
+Object.assign(App, {
+  me: cur, canon, used, mergeU, blank, runs, sessions, detail, tab, render, esc, th, clock, f1, add, diff, mon, today, dow, okDate, validRun, stride, splits, extra, DN, WD, TN, FEEL,
+  saved: () => saved,
+  // เปิดบัญชี: โหลดสำเนาในเครื่อง
+  open(uid, name) { KEY = 'run2-' + uid; st = { who: 0, u: [blank(name)] }; try { const x = JSON.parse(localStorage.getItem(KEY)); if (x?.u?.[0]) st.u[0] = mergeU(st.u[0], x.u[0]); saved = true; } catch { } reset(); },
+  close(forget) { if (forget && KEY) try { localStorage.removeItem(KEY); localStorage.removeItem(snoozeKey()); } catch { } KEY = ''; st = { who: 0, u: [blank()] }; reset(); },
+  // รับข้อมูลจากคลาวด์ คืนค่า true ถ้ามีอะไรเปลี่ยน
+  receive(y) { const b = canon(cur()); st.u[0] = mergeU(cur(), y); if (canon(cur()) === b) return false; local(); render(); if ($('setup').hidden) fillSetup(); return true; },
+  setShare(o) { cur().share = { ...o, at: Date.now() }; store(); },
+  old() { try { return JSON.parse(localStorage.getItem(OLD))?.u || []; } catch { return []; } },
+  forgetOld() { try { Object.keys(localStorage).filter(k => k.startsWith(OLD)).forEach(k => localStorage.removeItem(k)); } catch { } },
+  valid: y => !!(y?.s && y.plan && validSetup(y))
+});
+function reset() { prevPlan = pend = undoRun = null; closeMove(); ['lmsg', 'imsg', 'jmsg', 'bmsg', 'cmsg'].forEach(i => $(i).textContent = ''); ['app', 'undo', 'mvok'].forEach(i => $(i).hidden = true); $('bin').value = $('imp').value = ''; $('bpick').innerHTML = ''; resetLog(); fillSetup(); render(); }
+reset();
 }

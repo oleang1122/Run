@@ -1,10 +1,82 @@
 rules_version = '2';
 service cloud.firestore {
-  match /databases/{database}/documents {
-    match /shared/{doc} {
-      allow read, write: if request.auth != null
-        && request.auth.token.email_verified == true
-        && request.auth.token.email in ['EMAIL_1@gmail.com', 'EMAIL_2@gmail.com'];
+  match /databases/{db}/documents {
+    // แก้ 2 บรรทัดนี้ในหน้า Rules ของ Firebase เท่านั้น อย่าใส่อีเมลจริงใน GitHub
+    function adminEmail() { return 'ADMIN@gmail.com'; }
+    function oldEmails() { return ['ADMIN@gmail.com', 'PARTNER@gmail.com']; }
+
+    function verified() { return request.auth != null && request.auth.token.email_verified == true; }
+    function me(uid) { return verified() && request.auth.uid == uid; }
+    function admin() { return verified() && request.auth.token.email == adminEmail(); }
+    function ok() { return admin() || (verified() && exists(/databases/$(db)/documents/access/$(request.auth.uid))); }
+    function group(gid) { return get(/databases/$(db)/documents/groups/$(gid)).data; }
+    function owner(gid) { return ok() && group(gid).owner == request.auth.uid; }
+    function member(gid) { return ok() && exists(/databases/$(db)/documents/groups/$(gid)/members/$(request.auth.uid)); }
+    function nameOk(n) { return n is string && n.size() > 0 && n.size() <= 40; }
+
+    match /admin/{doc} { allow get: if admin(); }
+
+    // คำขอใช้งานและรายชื่อที่อนุญาต
+    match /signups/{uid} {
+      allow get, delete: if me(uid) || admin();
+      allow list: if admin();
+      allow create: if me(uid) && request.resource.data.keys().hasOnly(['email', 'name', 'at', 'consent'])
+        && request.resource.data.email == request.auth.token.email && nameOk(request.resource.data.name);
     }
+    match /access/{uid} {
+      allow get, delete: if me(uid) || admin();
+      allow list, create, update: if admin();
+    }
+
+    // ข้อมูลส่วนตัว: เจ้าของบัญชีเท่านั้น
+    match /users/{uid} {
+      allow get, delete: if me(uid);
+      allow create, update: if me(uid) && ok() && request.resource.data.keys().hasOnly(['json', 'at', 'consent'])
+        && request.resource.data.json is string && request.resource.data.json.size() < 900000;
+      match /groups/{gid} {
+        allow read, delete: if me(uid);
+        allow create, update: if me(uid) && ok() && request.resource.data.keys().hasOnly(['name', 'at']) && nameOk(request.resource.data.name);
+      }
+    }
+
+    // รหัสเชิญ: เปิดดูได้ทีละรหัส ไล่ดูทั้งหมดไม่ได้
+    match /codes/{code} {
+      allow get: if ok();
+      allow create: if request.resource.data.keys().hasOnly(['gid', 'name']) && nameOk(request.resource.data.name) && owner(request.resource.data.gid);
+      allow delete: if owner(resource.data.gid);
+    }
+
+    match /groups/{gid} {
+      allow get: if member(gid) || (ok() && resource.data.owner == request.auth.uid);
+      allow create: if ok() && request.resource.data.keys().hasOnly(['name', 'owner', 'code', 'at'])
+        && request.resource.data.owner == request.auth.uid && nameOk(request.resource.data.name);
+      allow update: if ok() && resource.data.owner == request.auth.uid && request.resource.data.keys().hasOnly(['name', 'owner', 'code', 'at'])
+        && request.resource.data.owner == request.auth.uid && nameOk(request.resource.data.name);
+      allow delete: if verified() && resource.data.owner == request.auth.uid;
+
+      match /requests/{uid} {
+        allow get, delete: if me(uid) || owner(gid);
+        allow list: if owner(gid);
+        allow create: if me(uid) && ok() && request.resource.data.keys().hasOnly(['name', 'code', 'at']) && nameOk(request.resource.data.name)
+          && get(/databases/$(db)/documents/codes/$(request.resource.data.code)).data.gid == gid;
+      }
+      match /members/{uid} {
+        allow get: if me(uid) || member(gid);
+        allow list: if member(gid);
+        allow create: if owner(gid) && request.resource.data.keys().hasOnly(['name', 'at']) && nameOk(request.resource.data.name)
+          && (uid == request.auth.uid || exists(/databases/$(db)/documents/groups/$(gid)/requests/$(uid)));
+        allow delete: if me(uid) || owner(gid);
+      }
+      // สิ่งที่แต่ละคนเลือกให้กลุ่มเห็น: คนในกลุ่มอ่านได้ เขียนได้เฉพาะของตัวเอง
+      match /shares/{uid} {
+        allow read: if member(gid);
+        allow create, update: if me(uid) && member(gid) && request.resource.data.keys().hasOnly(['json', 'at'])
+          && request.resource.data.json is string && request.resource.data.json.size() < 300000;
+        allow delete: if me(uid) || owner(gid);
+      }
+    }
+
+    // ข้อมูลเวอร์ชันเก่า: อ่านเพื่อย้ายเท่านั้น ลบส่วนนี้ได้เมื่อย้ายครบทั้งสองคน
+    match /shared/{doc} { allow read: if verified() && request.auth.token.email in oldEmails(); }
   }
 }
