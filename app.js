@@ -87,11 +87,31 @@ function showPre(x) {
   const T = x && target(x); $('pre').hidden = !T; if (!T) return; const hard = T.r[1] > 3, heart = cur().s.heart && !T.bpm;
   $('pre').innerHTML = `<h2>ก่อนวิ่งวันนี้</h2><div class="kv"><div>โซนเป้าหมาย<b>${T.label}</b>${T.r[0] === T.r[1] ? ZN[T.r[0]] : ZN[T.r[0]] + 'ถึง' + ZN[T.r[1]]}</div><div>ชีพจร<b>${T.bpm || '–'}</b>${T.bpm ? 'ครั้ง/นาที' : 'ให้แพทย์กำหนด'}</div><div>เพซโดยประมาณ<b>${paceHint(x)}</b>ใช้ประกอบ</div></div><p>${esc(detail(x))}</p><p class="mute sm">${heart ? 'คุณตั้งไว้ว่ามีโรคหรืออาการที่ต้องระวัง จึงไม่แสดงตัวเลขจากสูตร ถามแพทย์เรื่องช่วงชีพจรที่ปลอดภัย แล้วใส่ในโซนหัวใจแบบกำหนดเอง' : hard ? 'ช่วงต้นของแต่ละเที่ยวชีพจรจะขึ้นช้า ให้คุมด้วยความรู้สึกก่อน อย่าเร่งเพื่อไล่ตัวเลข' : 'ถ้าชีพจรเกินโซน ให้ช้าลงหรือเดินจนกลับมา ถึงเพซจะช้ากว่าที่บอกก็ไม่เป็นไร วันร้อนชีพจรจะสูงกว่าปกติ'}</p>`;
 }
-// บอกว่าผลวิ่งอยู่โซนไหน ตัดสินเฉพาะวันเบา เพราะวันหนักค่าเฉลี่ยรวมช่วงวอร์มและพัก
-function runZone(r, S) {
-  const z = zones(); if (!z || !+r.hr) return ''; const n = zoneOf(+r.hr, z), x = S[r.date], easy = x && ['easy', 'long', 'strides'].includes(x.type) && r.feel !== 4;
-  return `ชีพจรเฉลี่ย${n ? 'อยู่โซน ' + n : 'ต่ำกว่าโซน 1'}` + (easy ? n > 2 ? ' สูงกว่าโซนเป้าหมาย ครั้งหน้าลองช้าลง' : ' ตรงตามแผนวันเบา' : '');
+// บอกว่าผลวิ่งอยู่โซนไหน ส่วนการตัดสินอยู่ใน coach.js
+function runZone(r) {
+  const z = zones(); if (!z || !+r.hr) return ''; const n = zoneOf(+r.hr, z);
+  return `ชีพจรเฉลี่ย${n ? 'อยู่โซน ' + n : 'ต่ำกว่าโซน 1'}`;
 }
+
+// ---------- ความเห็นโค้ชรายครั้ง ----------
+// เก็บแผนของวันนั้นไว้กับผลวิ่ง เพื่อให้ความเห็นเดิมไม่เปลี่ยนเมื่อคำนวณแผนใหม่ ยกเว้นวันที่ผู้ใช้จัดวันเอง
+function planned(r, S) {
+  const u = cur(), now = S[r.date], o = u.plan.over[r.date], rest = { type: 'rest', km: 0 };
+  if (o?.mv) return now || rest; if (r.pl && TN[r.pl.type]) return { type: r.pl.type, km: +r.pl.km || 0 };
+  return now || (r.date >= u.plan.from && r.date < u.s.race ? rest : null);
+}
+function coach(r, S, R) {
+  const u = cur(), x = planned(r, S), latest = R[0]?.id === r.id, t = today(), done = new Set(R.map(y => y.date));
+  const k = latest && Object.keys(S).filter(y => y > r.date && y >= t && !done.has(y) && S[y].type !== 'rest').sort()[0], n = k && S[k];
+  return Coach({ run: { ...r, sp: splits(r) }, x, dayKm: R.filter(y => y.date === r.date).reduce((a, y) => a + y.km, 0), zones: zones(), target: x && target(x), easyPace: +r.pl?.q || E.paces(u.plan.p).easy[0], heart: u.s.heart, goal: u.s.goal, dist: E.DIST[u.s.dist], latest, km: f1, clock,
+    next: n && { type: n.type, name: TN[n.type], km: n.km, zone: target(n)?.full || '', gap: diff(r.date, k), when: th(k, { weekday: 'long', day: 'numeric', month: 'short' }).replace(/^วัน/, '') } });
+}
+function coachHtml(c) {
+  const ul = a => `<ul>${a.map(z => `<li>${esc(z)}</li>`).join('')}</ul>`, rest = [...c.good.slice(2).map(z => 'ดี: ' + z), ...c.fix.slice(2).map(z => 'ปรับ: ' + z), ...c.more];
+  return `<div class="ctop"><b>${esc(c.head)}</b>${c.score ? `<span class="cs" aria-label="คะแนน ${c.score} เต็ม 10">${c.score}<small>/10</small></span>` : ''}</div><div class="c2"><div><h4 class="ok">ทำได้ดี</h4>${ul(c.good.slice(0, 2))}</div>${c.fix.length ? `<div><h4 class="no">ควรปรับ</h4>${ul(c.fix.slice(0, 2))}</div>` : ''}${c.next ? `<div><h4>ครั้งหน้า</h4><p>${esc(c.next)}</p></div>` : ''}</div>${rest.length ? `<details class="cm"><summary>ดูเพิ่มเติม</summary>${ul(rest)}</details>` : ''}`;
+}
+let coachId = null; // ผลที่เพิ่งบันทึก
+function showCoach(S, R) { const r = coachId && R.find(y => y.id === coachId); $('cbox').hidden = !r; $('cbody').innerHTML = r ? coachHtml(coach(r, S, R)) : ''; }
 
 // คำนวณแผนใหม่กลางทาง: เริ่มวันนี้ หรือวันเริ่มเดิมถ้ายังไม่ถึง
 const later = u => u.plan.from > today() ? u.plan.from : today();
@@ -234,7 +254,8 @@ function render() {
   const bw = E.baseWeeks(pl.p);
   $('weeks').innerHTML = wk.map((a, i) => `${bw && !i ? '<h3>ช่วงสร้างพื้นฐาน</h3>' : bw && i === bw ? '<h3>ช่วงเตรียมแข่ง</h3>' : ''}<details class="${i === wi ? 'cur' : ''}"${i === wi ? ' open' : ''}><summary><span>${i + 1}. ${th(a.k)}</span><i style="width:${a.plan / top * 100}%"></i><span>${f1(a.plan)} กม.</span></summary><ul>${WD.map((n, d) => [n, S[add(a.k, d)], add(a.k, d)]).filter(z => z[1]).map(z => `<li><b>${z[0]} ${esc(TN[z[1].type])}${z[1].km ? ' ' + f1(z[1].km) + ' กม.' : ''}</b><br>${esc(detail(z[1]))}${pl.over[z[2]] ? ` <span class="mute">(${pl.over[z[2]].mv ? 'สลับวัน' : 'ปรับแล้ว'})</span>` : ''}</li>`).join('')}</ul>${movable(S, a.k).free.length > 1 && movable(S, a.k).items.length ? `<button data-mv="${a.k}" style="margin-bottom:14px">จัดวันสัปดาห์นี้</button>` : ''}</details>`).join('');
   $('mvnow').hidden = !(movable(S, mon(t)).free.length > 1 && movable(S, mon(t)).items.length); if (mv && (mv.w !== st.who || mv.at !== u.at)) closeMove();
-  $('runs').innerHTML = R.length ? R.map(r => `<div class="run"><div><b>${th(r.date, { weekday: 'short', day: 'numeric', month: 'short' })} ${f1(r.km * 10) / 10} กม. ใน ${clock(r.sec)}</b><br><span class="mute">เพซ ${clock(r.sec / r.km)}${r.hr ? ' ชีพจร ' + (+r.hr) : ''} ${FEEL[r.feel] || ''} ${esc(r.note || '')}${[runZone(r, S), ...extra(r)].filter(Boolean).map(z => '<br>' + esc(z)).join('')}</span></div><div class="row"><button data-ed="${esc(r.id)}">แก้ไข</button><button data-del="${esc(r.id)}">ลบ</button></div></div>`).join('') : '<p class="mute">ยังไม่มีผลวิ่ง บันทึกครั้งแรกด้านบนได้เลย</p>';
+  showCoach(S, R); const opened = new Set([...document.querySelectorAll('#runs details.rc[open]')].map(z => z.dataset.r));
+  $('runs').innerHTML = R.length ? R.map(r => `<div class="run"><div><b>${th(r.date, { weekday: 'short', day: 'numeric', month: 'short' })} ${f1(r.km * 10) / 10} กม. ใน ${clock(r.sec)}</b><br><span class="mute">เพซ ${clock(r.sec / r.km)}${r.hr ? ' ชีพจร ' + (+r.hr) : ''} ${FEEL[r.feel] || ''} ${esc(r.note || '')}${[runZone(r), ...extra(r)].filter(Boolean).map(z => '<br>' + esc(z)).join('')}</span></div><div class="row"><button data-ed="${esc(r.id)}">แก้ไข</button><button data-del="${esc(r.id)}">ลบ</button></div>${(c => `<details class="rc" data-r="${esc(r.id)}"${opened.has(r.id) ? ' open' : ''}><summary>ความเห็นโค้ช${c.score ? ` ${c.score}/10` : ''}</summary>${coachHtml(c)}</details>`)(coach(r, S, R))}</div>`).join('') : '<p class="mute">ยังไม่มีผลวิ่ง บันทึกครั้งแรกด้านบนได้เลย</p>';
   const plan = Object.keys(S).filter(k => k <= t && S[k].km && k >= pl.from && (k < t || done.has(k))), hit = plan.filter(k => done.has(k)).length;
   const best = R.filter(r => r.feel === 4 && r.km >= 1.5).sort((a, b) => b.date.localeCompare(a.date))[0], vd = best ? E.vdot(best.km, best.sec) : E.vdot(s.rkm, s.rsec), est = E.raceTime(vd, E.DIST[s.dist]);
   $('fig').innerHTML = [[clock(est), `เวลาที่คาดว่าทำได้ตอนนี้ใน ${DN[s.dist]} จาก${best ? 'ผลวิ่งเต็มแรงล่าสุด' : 'ผลที่กรอกตอนตั้งค่า'}`], [est <= s.goal ? 'ถึงแล้ว' : clock(est - s.goal), 'เหลืออีกถึงเวลาเป้าหมาย'], [plan.length ? hit + ' / ' + plan.length : '–', 'วันที่ซ้อมตามแผน'], [f1(R.reduce((a, r) => a + r.km, 0)), 'กม. ที่บันทึกทั้งหมด']].map(a => `<div><b>${a[0]}</b>${a[1]}</div>`).join('');
@@ -299,8 +320,9 @@ $('lf').onsubmit = e => {
   if (e2 && !er) $('more').open = true;
   $('lerr').textContent = e2; if (e2) return;
   $('imsg').textContent = ''; const id = edit || Date.now().toString(36) + Math.random().toString(36).slice(2, 5), feel = +document.querySelector('[name=feel]:checked').value;
-  cur().runs[id] = { date, km, sec: Math.round(sec), hr, feel, note: $('lnote').value.trim(), cad, max, elev, wx: +$('lwx').value, surf: +$('lsurf').value, pain: +$('lpain').value, sp, at: Date.now() }; store(); resetLog(); $('undo').hidden = true;
-  $('lmsg').textContent = feel === 4 ? 'บันทึกแล้ว ถ้าอยากให้เพซซ้อมตามผลนี้ กดคำนวณแผนใหม่ในหน้าแผน' : 'บันทึกแล้ว'; render();
+  const old = edit && cur().runs[edit], x = sessions()[date], pf = cur().plan, pl = old && old.date === date ? old.pl : x ? { type: x.type, km: x.km || 0, q: Math.round(E.paces(pf.p).easy[0]) } : date >= pf.from && date < cur().s.race ? { type: 'rest', km: 0 } : undefined;
+  cur().runs[id] = { ...(pl ? { pl } : {}), date, km, sec: Math.round(sec), hr, feel, note: $('lnote').value.trim(), cad, max, elev, wx: +$('lwx').value, surf: +$('lsurf').value, pain: +$('lpain').value, sp, at: Date.now() }; store(); resetLog(); $('undo').hidden = true;
+  $('lmsg').textContent = feel === 4 ? 'บันทึกแล้ว ถ้าอยากให้เพซซ้อมตามผลนี้ กดคำนวณแผนใหม่ในหน้าแผน' : 'บันทึกแล้ว'; coachId = id; render(); $('cbox').scrollIntoView({ block: 'center' }); $('cbox').focus({ preventScroll: true });
 };
 // ตั้งค่าโซน แยกจากฟอร์มเป้าหมาย เพื่อไม่ให้แผนถูกสร้างใหม่
 function fillZones() {
@@ -406,6 +428,6 @@ Object.assign(App, {
   forgetOld() { try { Object.keys(localStorage).filter(k => k.startsWith(OLD)).forEach(k => localStorage.removeItem(k)); } catch { } },
   valid: y => !!(y?.s && y.plan && validSetup(y))
 });
-function reset() { prevPlan = pend = undoRun = null; closeMove(); ['lmsg', 'imsg', 'jmsg', 'bmsg', 'cmsg'].forEach(i => $(i).textContent = ''); ['app', 'undo', 'mvok'].forEach(i => $(i).hidden = true); $('bin').value = $('imp').value = ''; $('bpick').innerHTML = ''; resetLog(); fillSetup(); render(); }
+function reset() { prevPlan = pend = undoRun = coachId = null; closeMove(); ['lmsg', 'imsg', 'jmsg', 'bmsg', 'cmsg'].forEach(i => $(i).textContent = ''); ['app', 'undo', 'mvok'].forEach(i => $(i).hidden = true); $('bin').value = $('imp').value = ''; $('bpick').innerHTML = ''; resetLog(); fillSetup(); render(); }
 reset();
 }

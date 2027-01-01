@@ -61,6 +61,7 @@ form{display:grid;gap:18px}.g{display:grid;grid-template-columns:repeat(auto-fit
 .pick{display:flex;flex-wrap:wrap;gap:6px}.pick label{position:relative;font-weight:400}.pick input{position:absolute;opacity:0;width:100%;height:100%;margin:0;cursor:pointer}.pick span{display:block;padding:9px 14px;border:1px solid var(--mute);border-radius:22px}.pick input:checked+span{background:var(--ink);color:var(--bg)}.pick input:focus-visible+span{outline:3px solid var(--sky)}
 .more summary{display:flex;font-weight:600}.more .g{padding-block:6px 14px}.more{border-bottom:1px solid var(--line)}
 .err{color:var(--hot);font-weight:600}.run{display:grid;grid-template-columns:1fr auto;gap:4px 12px;padding-block:12px;border-top:1px solid var(--line);align-items:center}
+#cbox{background:var(--soft);border-radius:14px;padding:18px 20px;display:grid;gap:12px}#cbody,.rc[open]{display:grid;gap:12px}.ctop{display:flex;justify-content:space-between;align-items:center;gap:14px;font-size:18px}.cs{flex:none;font:600 34px/1 Kanit,sans-serif}.cs small{font-size:16px;font-weight:500}.c2{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:14px 24px}.c2 ul,.cm ul{margin:0;padding-left:20px}h4{margin:0 0 2px;font-size:16px}h4.ok{color:var(--sky)}h4.no{color:var(--hot)}.cm,.rc{border:0}.cm summary,.rc>summary{display:list-item;min-height:0;padding-block:10px;font-weight:600}.rc{grid-column:1/-1}.rc[open]{padding-bottom:8px}
 .chk{display:flex;gap:10px;align-items:flex-start;font-weight:400}.chk input{width:22px;min-height:22px;flex:none;margin:2px 0 0}
 </style>
 <section id="log" hidden><div class="w"><h2>บันทึกผลวิ่ง</h2>
@@ -74,6 +75,7 @@ form{display:grid;gap:18px}.g{display:grid;grid-template-columns:repeat(auto-fit
 <label for="lsp">เพซรายกิโลเมตร</label><textarea id="lsp" rows="3" autocomplete="off" placeholder="6:20 6:15 6:30"></textarea><p class="mute sm" id="spmsg">เรียงจาก กม. แรก เว้นวรรคคั่น พิมพ์ 620 แทน 6:20 ได้</p></details>
 <div><label for="lnote">โน้ต (ไม่บังคับ)</label><input id="lnote" maxlength="200" placeholder="เช่น ร้อนมาก เจ็บเข่าเล็กน้อย"></div>
 <p class="err" id="lerr" role="alert"></p><div class="row"><button class="go" id="lsave">บันทึก</button><button type="button" id="lcancel" hidden>ยกเลิกการแก้ไข</button><span id="lmsg" role="status"></span><button type="button" id="undo" hidden>เลิกทำ</button></div></form>
+<div id="cbox" role="region" aria-label="ความเห็นโค้ช" tabindex="-1" hidden><h3>ความเห็นโค้ช</h3><div id="cbody"></div><p class="mute sm">คิดจากกฎทั่วไปและข้อมูลที่กรอก ไม่ใช่คำแนะนำทางการแพทย์</p></div>
 <div><h3>ประวัติ</h3><div id="runs"></div></div></div></section>
 <style>.fig{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:18px}.fig b{display:block;font:600 34px/1.2 Kanit,sans-serif}.ch{width:100%;height:230px;display:block}.ch text{font-size:13px;fill:var(--mute)}</style>
 <section id="stats" hidden><div class="w"><h2>ความก้าวหน้า</h2><div class="fig" id="fig"></div><div><h3>ระยะต่อสัปดาห์เทียบแผน</h3><p class="mute sm">แท่งสีฟ้าคือวิ่งจริง ขีดแดงคือแผน (กม.)</p><svg class="ch" id="c1" role="img" aria-label="ระยะวิ่งจริงเทียบแผนรายสัปดาห์"></svg></div>
@@ -108,11 +110,12 @@ form{display:grid;gap:18px}.g{display:grid;grid-template-columns:repeat(auto-fit
 <section id="users" hidden><div class="w"><h2>ผู้ใช้</h2><p id="usite" class="warn" hidden>ยังไม่ได้กรอกชื่อและช่องทางติดต่อผู้ดูแลใน <code>site.js</code> กรอกก่อนเปิดให้คนอื่นใช้ เพราะต้องแสดงในนโยบายความเป็นส่วนตัว</p><h3>รออนุญาต</h3><div id="uwait"></div><h3>ใช้งานได้</h3><div id="uok"></div><p id="umsg" role="status"></p><p class="mute sm">การยกเลิกสิทธิ์ทำให้เข้าใช้ไม่ได้ แต่ไม่ลบข้อมูลของเขา เจ้าของข้อมูลเป็นคนลบเองได้</p></div></section>
 </main>
 <footer><div class="w"><a href="privacy.html">นโยบายความเป็นส่วนตัว</a></div></footer>
-<script src="config.js?v=6"></script>
-<script src="site.js?v=6"></script>
-<script src="engine.js?v=6"></script>
-<script src="analyze.js?v=6"></script>
-<script src="app.js?v=6"></script>
-<script src="social.js?v=6"></script>
-<script type="module" src="cloud.js?v=6"></script>
+<script src="config.js?v=7"></script>
+<script src="site.js?v=7"></script>
+<script src="engine.js?v=7"></script>
+<script src="analyze.js?v=7"></script>
+<script src="coach.js?v=7"></script>
+<script src="app.js?v=7"></script>
+<script src="social.js?v=7"></script>
+<script type="module" src="cloud.js?v=7"></script>
 </body></html>
